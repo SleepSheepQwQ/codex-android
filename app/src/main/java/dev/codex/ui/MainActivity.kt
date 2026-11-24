@@ -72,6 +72,7 @@ class MainActivity : ComponentActivity() {
                         permission = state.permission,
                         effort = state.effort,
                         usagePercent = state.usagePercent,
+                        usageText = state.usage,
                         threads = state.threads,
                         currentThreadId = state.threadId,
                         onSelectThread = { vm.openThread(it) },

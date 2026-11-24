@@ -315,7 +315,7 @@ private fun ActivityLine(
     Row(
         Modifier
             .fillMaxWidth()
-            .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
+            .then(if (onClick != null) Modifier.clickable { onClick?.invoke() } else Modifier)
             .padding(top = 4.dp)
             .heightIn(min = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -571,7 +571,7 @@ private fun approvalView(block: Block.Ask): ApprovalView {
                 identity = "Codex 请求执行",
                 icon = if (host != null) Svg.shield else Svg.terminal,
                 title = if (host != null) "允许 Codex 连接到 $host？" else "允许 Codex 运行这条命令？",
-                subtitle = if (host != null) "$host 不在当前网络白名单中" else p.str("cwd")?.takeIf { it.isNotBlank() } ?: tool,
+                subtitle = if (host != null) "$host 不在当前网络白名单中" else (p.str("cwd")?.takeIf { it.isNotBlank() } ?: tool),
                 reason = reason,
                 command = commandText(p) ?: tool,
                 scoped = if (p.hasDecision("acceptForSession")) "允许本次会话" else null,

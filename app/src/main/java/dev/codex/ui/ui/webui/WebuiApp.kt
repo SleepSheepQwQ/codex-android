@@ -99,12 +99,14 @@ fun WebuiApp(
     permission: String = "ask",
     effort: String? = null,
     usagePercent: Float? = null,
+    usageText: String? = null,
     threads: List<dev.codex.ui.ThreadInfo> = emptyList(),
     currentThreadId: String? = null,
     onSelectThread: (String) -> Unit = {},
     onDeleteThread: (String) -> Unit = {},
 ) {
     var sidebarOpen by remember { mutableStateOf(false) }
+    var summaryOpen by remember { mutableStateOf(false) }
 
     Box(Modifier.fillMaxSize().background(Tokens.Bg)) {
         Column(Modifier.fillMaxSize()) {
@@ -154,7 +156,7 @@ fun WebuiApp(
                         sidebarOpen = !sidebarOpen
                     }
                     TopAction(Svg.panelBottom, "Toggle terminal panel") { }
-                    TopAction(Svg.info, "Toggle summary") { }
+                    TopAction(Svg.info, "Toggle summary") { summaryOpen = true }
                     TopAction(Svg.panelRight, "Toggle side panel") { }
                 }
             }
@@ -204,6 +206,17 @@ fun WebuiApp(
                     .fillMaxSize()
                     .background(Color(0x66000000))
                     .clickable { sidebarOpen = false }
+            )
+            // .summary-panel（手机：fixed inset 46 0 0）
+            WebuiSummaryPanel(
+                visible = summaryOpen,
+                workspace = threadPath.substringAfterLast('/').ifBlank { null },
+                branch = null,
+                modelLabel = modelLabel,
+                effortLabel = effortLabel,
+                permissionLabel = permissionLabel,
+                usageText = usageText,
+                onClose = { summaryOpen = false },
             )
             WebuiSidebar(
                 threads = threads,
