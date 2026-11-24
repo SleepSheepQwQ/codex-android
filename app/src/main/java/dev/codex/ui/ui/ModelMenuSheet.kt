@@ -40,6 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.codex.ui.ModelInfo
+import dev.codex.ui.PermissionModes
 
 /**
  * 模型菜单。层级关系照 codex-webui 的 model menu，容器与选择控件照 hermes-relay 的
@@ -59,11 +60,13 @@ fun ModelMenuSheet(
     currentModelLabel: String,
     efforts: List<String>,
     effort: String?,
+    permission: String,
     usageText: String?,
     statusText: String,
     connected: Boolean,
     onModel: (ModelInfo) -> Unit,
     onEffort: (String) -> Unit,
+    onPermission: (String) -> Unit,
     onClose: () -> Unit,
 ) {
     if (!visible) return
@@ -80,11 +83,13 @@ fun ModelMenuSheet(
                 MainView(
                     efforts = efforts,
                     effort = effort,
+                    permission = permission,
                     currentModelLabel = currentModelLabel,
                     usageText = usageText,
                     statusText = statusText,
                     connected = connected,
                     onEffort = { onEffort(it); onClose() },
+                    onPermission = { onPermission(it); onClose() },
                     onOpenModels = { view = "models" },
                 )
             } else {
@@ -104,11 +109,13 @@ fun ModelMenuSheet(
 private fun MainView(
     efforts: List<String>,
     effort: String?,
+    permission: String,
     currentModelLabel: String,
     usageText: String?,
     statusText: String,
     connected: Boolean,
     onEffort: (String) -> Unit,
+    onPermission: (String) -> Unit,
     onOpenModels: () -> Unit,
 ) {
     SheetTitle("Reasoning")
@@ -136,6 +143,34 @@ private fun MainView(
                 fontSize = Tokens.FontBody,
                 modifier = Modifier.padding(start = 8.dp),
             )
+        }
+    }
+
+    HorizontalDivider(
+        color = Tokens.Hairline,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+    )
+
+    // 权限档位：与 webui 的 permissionModes 一一对应，映射到 approvalPolicy / approvalsReviewer / sandbox
+    Text(
+        "Permission",
+        color = Tokens.TextSecondary,
+        fontSize = Tokens.FontSmall,
+        modifier = Modifier.padding(start = 24.dp, top = 4.dp, bottom = 2.dp),
+    )
+    PermissionModes.forEach { mode ->
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable { onPermission(mode.id) }
+                .padding(horizontal = 16.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            RadioButton(selected = mode.id == permission, onClick = { onPermission(mode.id) })
+            Column(Modifier.padding(start = 8.dp, top = 4.dp, bottom = 4.dp)) {
+                Text(mode.label, color = Tokens.TextPrimary, fontSize = Tokens.FontBody)
+                Text(mode.description, color = Tokens.TextTertiary, fontSize = Tokens.FontMeta)
+            }
         }
     }
 

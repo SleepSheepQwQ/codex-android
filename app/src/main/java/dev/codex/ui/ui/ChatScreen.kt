@@ -152,11 +152,13 @@ fun ChatScreen(vm: ChatViewModel = viewModel()) {
             currentModelLabel = state.modelLabel,
             efforts = state.efforts,
             effort = state.effort,
+            permission = state.permission,
             usageText = state.usage,
             statusText = state.status,
             connected = state.connected,
             onModel = { vm.chooseModel(it) },
             onEffort = { vm.chooseEffort(it) },
+            onPermission = { vm.choosePermission(it) },
             onClose = { settingsOpen = false },
         )
 
@@ -173,6 +175,7 @@ fun ChatScreen(vm: ChatViewModel = viewModel()) {
                 vm.newThread()
                 threadsOpen = false
             },
+            onDelete = { id -> vm.deleteThread(id) },
             onClose = { threadsOpen = false },
         )
     }

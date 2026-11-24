@@ -34,6 +34,48 @@ data class ThreadInfo(
     val model: String?,
 )
 
+/**
+ * 权限档位，照 codex-webui 的 permissionModes（app.js）：
+ *   default            approvalPolicy=on-request, approvalsReviewer=user,        sandbox=workspace-write
+ *   guardian-approvals approvalPolicy=on-request, approvalsReviewer=auto_review,  sandbox=workspace-write
+ *   full-access        approvalPolicy=never,      approvalsReviewer=user,        sandbox=danger-full-access
+ */
+data class PermissionMode(
+    val id: String,
+    val label: String,
+    val description: String,
+    val approvalPolicy: String,
+    val approvalsReviewer: String,
+    val sandbox: String,
+)
+
+val PermissionModes = listOf(
+    PermissionMode(
+        id = "default",
+        label = "Ask for approval",
+        description = "编辑文件或联网前先询问",
+        approvalPolicy = "on-request",
+        approvalsReviewer = "user",
+        sandbox = "workspace-write",
+    ),
+    PermissionMode(
+        id = "guardian-approvals",
+        label = "Approve for me",
+        description = "只对可能不安全的操作询问",
+        approvalPolicy = "on-request",
+        approvalsReviewer = "auto_review",
+        sandbox = "workspace-write",
+    ),
+    PermissionMode(
+        id = "full-access",
+        label = "Full access",
+        description = "不限文件与网络",
+        approvalPolicy = "never",
+        approvalsReviewer = "user",
+        sandbox = "danger-full-access",
+    ),
+)
+
 sealed interface Block {
     val key: String
 
@@ -72,6 +114,8 @@ data class UiState(
     val usage: String? = null,
     val threads: List<ThreadInfo> = emptyList(),
     val loadingThread: String? = null,
+    val permission: String = "default",
+    val cwd: String? = null,
 ) {
     val busy: Boolean get() = turnId != null
 }
@@ -426,6 +470,12 @@ class ChatViewModel : ViewModel() {
                         put("input", inputArray(trimmed))
                         _state.value.model?.let { put("model", it) }
                         _state.value.effort?.let { put("effort", it) }
+                        // 与 webui 一致：turn 级策略随每条消息下发
+                        val mode = permissionMode()
+                        put("approvalPolicy", mode.approvalPolicy)
+                        put("approvalsReviewer", mode.approvalsReviewer)
+                        put("sandboxPolicy", sandboxPolicyJson(mode.sandbox, _state.value.cwd))
+                        _state.value.cwd?.let { put("cwd", it) }
                     }
                 )
                 val newTurn = result.obj("turn")?.str("id")
@@ -439,16 +489,46 @@ class ChatViewModel : ViewModel() {
     }
 
     private suspend fun startThread(): String {
+        val mode = permissionMode()
         val result = client.call(
             "thread/start",
             buildJsonObject {
                 _state.value.model?.let { put("model", it) }
+                // 与 webui 的 permissionThreadPolicy 一致：thread/start 用字符串 sandbox
+                put("approvalPolicy", mode.approvalPolicy)
+                put("approvalsReviewer", mode.approvalsReviewer)
+                put("sandbox", mode.sandbox)
             }
         )
-        val id = result.obj("thread")?.str("id") ?: throw IllegalStateException("thread/start 无 id")
-        update { it.copy(threadId = id) }
+        val thread = result.obj("thread")
+        val id = thread?.str("id") ?: throw IllegalStateException("thread/start 无 id")
+        val cwd = (thread["environments"] as? JsonArray)
+            ?.firstOrNull()
+            ?.let { it as? JsonObject }
+            ?.str("cwd")
+        update { it.copy(threadId = id, cwd = cwd ?: it.cwd) }
         return id
     }
+
+    private fun permissionMode(): PermissionMode =
+        PermissionModes.firstOrNull { it.id == _state.value.permission } ?: PermissionModes.first()
+
+    /** 与 webui 的 permissionTurnPolicy 一致：turn/start 用 sandboxPolicy 对象。 */
+    private fun sandboxPolicyJson(sandbox: String, cwd: String?): JsonObject =
+        if (sandbox == "danger-full-access") {
+            buildJsonObject { put("type", "dangerFullAccess") }
+        } else {
+            buildJsonObject {
+                put("type", "workspaceWrite")
+                put(
+                    "writableRoots",
+                    buildJsonArray { if (!cwd.isNullOrBlank()) add(JsonPrimitive(cwd)) }
+                )
+                put("networkAccess", false)
+                put("excludeTmpdirEnvVar", false)
+                put("excludeSlashTmp", false)
+            }
+        }
 
     private fun inputArray(text: String): JsonArray = buildJsonArray {
         add(buildJsonObject {
@@ -490,6 +570,10 @@ class ChatViewModel : ViewModel() {
 
     fun chooseEffort(effort: String) {
         update { it.copy(effort = effort) }
+    }
+
+    fun choosePermission(id: String) {
+        update { it.copy(permission = id) }
     }
 
     /** 开一个新 thread：清空消息流，下一次发送会自动 thread/start。 */
@@ -575,6 +659,23 @@ class ChatViewModel : ViewModel() {
 
     fun refreshThreadList() {
         viewModelScope.launch { runCatching { refreshThreads() } }
+    }
+
+    /** 删除会话（thread/delete）。删的是当前会话时清空消息区。 */
+    fun deleteThread(id: String) {
+        viewModelScope.launch {
+            try {
+                client.call("thread/delete", buildJsonObject { put("threadId", id) }, 15000)
+                if (_state.value.threadId == id) {
+                    update {
+                        it.copy(threadId = null, turnId = null, blocks = emptyList(), status = "空闲")
+                    }
+                }
+                refreshThreads()
+            } catch (e: Exception) {
+                update { it.copy(error = "删除失败：${e.message}") }
+            }
+        }
     }
 
     fun respond(requestId: Int, decision: String) {
