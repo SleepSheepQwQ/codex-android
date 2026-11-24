@@ -159,13 +159,13 @@ fun WebuiConversation(
         verticalArrangement = Arrangement.spacedBy(16.dp), // .turn margin-bottom 16
     ) {
         items(turns, key = { it.user?.key ?: it.final?.key ?: it.hashCode().toString() }) { turn ->
-            TurnView(turn)
+            TurnView(turn, onDecision)
         }
     }
 }
 
 @Composable
-private fun TurnView(turn: TurnGroups) {
+private fun TurnView(turn: TurnGroups, onDecision: (Int, String) -> Unit) {
     Column(Modifier.fillMaxWidth()) {
         turn.user?.let { UserMessage(it) }
 
