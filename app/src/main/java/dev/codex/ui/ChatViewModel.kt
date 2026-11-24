@@ -83,6 +83,7 @@ class ChatViewModel : ViewModel() {
     val state: StateFlow<UiState> = _state.asStateFlow()
 
     private var localSeq = 0
+    private var booted = false
 
     init {
         client.connect(viewModelScope)
@@ -90,9 +91,12 @@ class ChatViewModel : ViewModel() {
             client.events.collect { event -> onEvent(event) }
         }
         viewModelScope.launch {
-            // give the socket a moment, then handshake
+            // 先给 socket 一点时间；若失败，Link("open") 会再触发一次 boot
             kotlinx.coroutines.delay(400)
-            boot()
+            if (!booted) {
+                booted = true
+                boot()
+            }
         }
     }
 
@@ -125,6 +129,7 @@ class ChatViewModel : ViewModel() {
                 )
             }
         } catch (e: Exception) {
+            booted = false
             update { it.copy(error = "初始化失败：${e.message}") }
         }
         runCatching {
@@ -157,11 +162,18 @@ class ChatViewModel : ViewModel() {
 
     private fun onEvent(event: CodexEvent) {
         when (event) {
-            is CodexEvent.Link -> update {
-                when (event.state) {
-                    "open" -> it.copy(connected = true, status = "空闲")
-                    "down" -> it.copy(connected = false, status = "连接断开，重连中…")
-                    else -> it.copy(connected = false, status = "已断开")
+            is CodexEvent.Link -> {
+                update {
+                    when (event.state) {
+                        "open" -> it.copy(connected = true, status = "空闲")
+                        "down" -> it.copy(connected = false, status = "连接断开，重连中…")
+                        else -> it.copy(connected = false, status = "已断开")
+                    }
+                }
+                // 重连成功时如果上次 boot 失败（后端起得比 App 晚），补一次握手
+                if (event.state == "open" && !booted) {
+                    booted = true
+                    viewModelScope.launch { boot() }
                 }
             }
 
