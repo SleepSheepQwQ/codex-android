@@ -292,23 +292,3 @@ internal fun Modifier.roundFrame(color: Color, radius: Dp): Modifier = drawBehin
         style = Stroke(w),
     )
 }
-
-@Composable () -> Unit,
-    label: String,
-    onClick: () -> Unit,
-) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .height(30.dp)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        icon()
-        Text(label, color = Tokens.Text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
-
-/** .composer { border:1px solid var(--app-border-default); border-radius:18px; background:#242424 } */
