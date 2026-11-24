@@ -226,20 +226,21 @@ private fun AnnotatedString.Builder.appendInline(line: String) {
 @Composable
 private fun CodeBlock(body: String) {
     Surface(
-        color = Tokens.Bg,
+        // 比页面底色略亮（webui 用 #111 对 #141414 页面），否则代码块和正文糊在一起
+        color = Color(0xFF131316),
         shape = RoundedCornerShape(Tokens.RadiusCard),
-        border = BorderStroke(1.dp, Tokens.Hairline),
+        border = BorderStroke(1.dp, Tokens.HairlineStrong),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Text(
             text = body.ifBlank { " " },
             fontFamily = FontFamily.Monospace,
-            fontSize = 13.sp,
+            fontSize = 12.5.sp,
             lineHeight = 19.sp,
-            color = Tokens.TextSecondary,
+            color = Color(0xFFD7D7D2),
             modifier = Modifier
                 .horizontalScroll(rememberScrollState())
-                .padding(Tokens.CardPaddingV),
+                .padding(horizontal = 14.dp, vertical = 12.dp),
         )
     }
 }
