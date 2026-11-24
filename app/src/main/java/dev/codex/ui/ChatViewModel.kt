@@ -57,7 +57,8 @@ data class SideTask(
  * 权限档位，照 codex-webui 的 permissionModes（app.js）：
  *   default            approvalPolicy=on-request, approvalsReviewer=user,        sandbox=workspace-write
  *   guardian-approvals approvalPolicy=on-request, approvalsReviewer=auto_review,  sandbox=workspace-write
- *   full-access        approvalPolicy=never,      approvalsReviewer=user,        sandbox=danger-full-access
+ *   full-access        approvalPolicy=on-request, approvalsReviewer=user,        sandbox=danger-full-access
+ *                      （沙箱全开，但 shell/网络命令仍逐条确认，尤其上游推送）
  */
 data class PermissionMode(
     val id: String,
@@ -88,8 +89,8 @@ val PermissionModes = listOf(
     PermissionMode(
         id = "full-access",
         label = "Full access",
-        description = "不限文件与网络",
-        approvalPolicy = "never",
+        description = "文件与网络不限，但命令仍逐条确认",
+        approvalPolicy = "on-request",
         approvalsReviewer = "user",
         sandbox = "danger-full-access",
     ),

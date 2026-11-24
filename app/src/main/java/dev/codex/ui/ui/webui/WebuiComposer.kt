@@ -743,7 +743,7 @@ private val PermissionModes = listOf(
     PermissionModeUi(
         id = "full-access",
         label = "完全访问权限",
-        description = "不受限制地访问互联网和此电脑上的任意文件",
+        description = "文件与网络不限，但命令仍逐条确认",
         icon = Svg.terminal,
     ),
 )
