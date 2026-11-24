@@ -60,6 +60,7 @@ data class UiState(
     val turnId: String? = null,
     val blocks: List<Block> = emptyList(),
     val error: String? = null,
+    val usage: String? = null,
 ) {
     val busy: Boolean get() = turnId != null
 }
@@ -165,11 +166,24 @@ class ChatViewModel : ViewModel() {
                 update { it.copy(turnId = id, status = "思考中…") }
             }
 
-            "turn/completed" -> update { it.copy(turnId = null, status = "空闲") }
+            "turn/completed" -> {
+                flushDeltas()
+                update { it.copy(turnId = null, status = "空闲") }
+            }
 
             "thread/started" -> {
                 val id = params.obj("thread")?.str("id")
                 if (id != null) update { it.copy(threadId = id) }
+            }
+
+            "thread/tokenUsage/updated" -> {
+                val total = params.obj("tokenUsage")?.obj("total")
+                val tokens = total?.int("totalTokens")
+                if (tokens != null) {
+                    val cached = total.int("cachedInputTokens") ?: 0
+                    val out = total.int("outputTokens") ?: 0
+                    update { it.copy(usage = "总 $tokens tokens · 缓存 $cached · 输出 $out") }
+                }
             }
 
             "item/started" -> {
@@ -185,19 +199,57 @@ class ChatViewModel : ViewModel() {
             "item/agentMessage/delta" -> {
                 val id = params.str("itemId") ?: return
                 val delta = params.str("delta") ?: return
-                mutate(id) { block ->
-                    if (block is Block.Agent) block.copy(text = block.text + delta, streaming = true) else block
-                }
+                queueDelta(id, delta)
             }
 
             "item/reasoning/textDelta" -> {
                 val id = params.str("itemId") ?: return
                 val delta = params.str("delta") ?: return
-                mutate(id) { block ->
-                    if (block is Block.Think) block.copy(text = block.text + delta, streaming = true) else block
-                }
+                queueDelta(id, delta)
             }
         }
+    }
+
+    // ---- 流式节流 ----------------------------------------------------------
+    // codex 每生成一个 token 就发一条 delta。逐条写进 StateFlow 会让 LazyColumn
+    // 每 token 重组一次（手机上肉眼可见地掉帧），所以这里按 60ms 合并成一批。
+    private val deltaBuffer = LinkedHashMap<String, StringBuilder>()
+    private var deltaFlushJob: kotlinx.coroutines.Job? = null
+
+    private fun queueDelta(itemId: String, delta: String) {
+        deltaBuffer.getOrPut(itemId) { StringBuilder() }.append(delta)
+        if (deltaFlushJob == null) {
+            deltaFlushJob = viewModelScope.launch {
+                kotlinx.coroutines.delay(60)
+                flushDeltas()
+                deltaFlushJob = null
+            }
+        }
+    }
+
+    private fun flushDeltas() {
+        if (deltaBuffer.isEmpty()) return
+        val snapshot = deltaBuffer.mapValues { it.value.toString() }
+        deltaBuffer.clear()
+
+        val blocks = _state.value.blocks
+        val next = blocks.toMutableList()
+        var changed = false
+        for (i in next.indices) {
+            val add = snapshot[next[i].key] ?: continue
+            when (val b = next[i]) {
+                is Block.Agent -> {
+                    next[i] = b.copy(text = b.text + add, streaming = true)
+                    changed = true
+                }
+                is Block.Think -> {
+                    next[i] = b.copy(text = b.text + add, streaming = true)
+                    changed = true
+                }
+                else -> {}
+            }
+        }
+        if (changed) update { it.copy(blocks = next) }
     }
 
     private fun mutate(key: String, transform: (Block) -> Block) {
@@ -388,6 +440,20 @@ class ChatViewModel : ViewModel() {
 
     fun chooseEffort(effort: String) {
         update { it.copy(effort = effort) }
+    }
+
+    /** 开一个新 thread：清空消息流，下一次发送会自动 thread/start。 */
+    fun newThread() {
+        update {
+            it.copy(
+                threadId = null,
+                turnId = null,
+                blocks = emptyList(),
+                status = "空闲",
+                usage = null,
+                error = null,
+            )
+        }
     }
 
     fun respond(requestId: Int, decision: String) {
