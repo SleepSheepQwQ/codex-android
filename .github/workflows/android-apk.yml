@@ -29,15 +29,20 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+          # 普通提交只消费预热缓存；workflow_dispatch 负责更新缓存。
+          cache-read-only: ${{ github.event_name == 'push' }}
+
+      - uses: actions/cache@v4
+        with:
+          path: .gradle/configuration-cache
+          key: gradle-config-${{ runner.os }}-${{ hashFiles('settings.gradle.kts', 'build.gradle.kts', 'app/build.gradle.kts', 'gradle.properties') }}
 
       - name: Assemble debug APK
         run: gradle assembleDebug --configuration-cache --build-cache
-
-      - name: Collect
-        run: find app/build/outputs/apk -name '*.apk' -exec ls -lh {} \;
 
       - uses: actions/upload-artifact@v4
         with:
           name: codex-android-apk
           path: app/build/outputs/apk/**/*.apk
           if-no-files-found: error
+          compression-level: 0
