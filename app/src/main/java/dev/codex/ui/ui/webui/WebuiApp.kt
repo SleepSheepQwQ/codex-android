@@ -1,5 +1,9 @@
 package dev.codex.ui.ui.webui
 
+import android.content.Intent
+import android.speech.RecognizerIntent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -112,6 +116,21 @@ fun WebuiApp(
     var folderOpen by remember { mutableStateOf(false) }
     var toastText by remember { mutableStateOf<String?>(null) }
 
+    // add：系统文件选择器（无需权限）；项目：OpenDocumentTree
+    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) toastText = "已选择：${uri.lastPathSegment ?: uri}"
+    }
+    val dirPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) toastText = "已选择目录：${uri.lastPathSegment ?: uri}"
+    }
+    // 语音输入走系统识别界面（RecognizerIntent），不申请 RECORD_AUDIO
+    val voicePicker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+            ?.firstOrNull()
+            ?.takeIf { it.isNotBlank() }
+            ?.let { spoken -> onInput(if (input.isBlank()) spoken else input + " " + spoken) }
+    }
+
     Box(Modifier.fillMaxSize().background(Tokens.Bg)) {
         Column(Modifier.fillMaxSize()) {
             // ---------- .topbar { height:46px; grid-template-columns: minmax(0,1fr) auto } ----------
@@ -199,9 +218,18 @@ fun WebuiApp(
                     onPickEffort = onPickEffort,
                     onPickPermission = onPickPermission,
                     usagePercent = usagePercent,
-                    onAdd = { toastText = "附件需要文件选择器与附件协议支持" },
-                    onProject = { folderOpen = true },
-                    onMic = { toastText = "语音输入需要 RECORD_AUDIO 权限" },
+                    onAdd = { filePicker.launch("*/*") },
+                    onProject = { dirPicker.launch(null) },
+                    onMic = {
+                        runCatching {
+                            voicePicker.launch(
+                                Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, "zh-CN")
+                                }
+                            )
+                        }.onFailure { toastText = "设备没有语音识别服务" }
+                    },
                 )
             }
         }
