@@ -219,7 +219,7 @@ fun WebuiFolderDialog(
                         if (entries.isEmpty()) {
                             // .list-state {padding:24px 12px; color:var(--faint); text-align:center}
                             Text(
-                                "没有子文件夹",
+                                "无法浏览（App 沙盒）；可直接在地址栏输入 Termux 路径",
                                 color = Tokens.Faint,
                                 fontSize = 13.sp,
                                 textAlign = TextAlign.Center,

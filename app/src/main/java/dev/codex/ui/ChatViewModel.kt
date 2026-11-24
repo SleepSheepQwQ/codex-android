@@ -804,6 +804,12 @@ class ChatViewModel : ViewModel() {
         update { it.copy(blocks = next) }
     }
 
+    /** 设置新会话的工作目录（下一次 thread/start / turn/start 生效）。 */
+    fun setCwd(path: String) {
+        if (path.isBlank()) return
+        update { it.copy(cwd = path) }
+    }
+
     fun clearError() {
         update { it.copy(error = null) }
     }

@@ -102,6 +102,7 @@ fun WebuiApp(
     onPickPermission: (String) -> Unit,
     onOpenThreads: () -> Unit,
     onDecision: (Int, String) -> Unit = { _, _ -> },
+    onFolderPicked: (String) -> Unit = {},
     permission: String = "ask",
     effort: String? = null,
     usagePercent: Float? = null,
@@ -265,7 +266,7 @@ fun WebuiApp(
                 visible = folderOpen,
                 currentPath = folderPath,
                 entries = folderEntries,
-                onPick = { picked -> toastText = "已选择目录：$picked"; folderOpen = false },
+                onPick = { picked -> onFolderPicked(picked); toastText = "工作目录：$picked"; folderOpen = false },
                 onClose = { folderOpen = false },
                 onNavigate = { folderPath = it },
             )

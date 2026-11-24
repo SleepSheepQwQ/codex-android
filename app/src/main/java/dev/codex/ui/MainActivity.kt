@@ -70,6 +70,7 @@ class MainActivity : ComponentActivity() {
                         onPickPermission = { vm.choosePermission(it) },
                         onOpenThreads = { vm.refreshThreadList() },
                         onDecision = { id, decision -> vm.respond(id, decision) },
+                        onFolderPicked = { vm.setCwd(it) },
                         permission = state.permission,
                         effort = state.effort,
                         usagePercent = state.usagePercent,
