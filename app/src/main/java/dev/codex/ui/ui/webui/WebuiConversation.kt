@@ -129,7 +129,7 @@ private fun groupStream(blocks: List<Block>): List<StreamRow> {
 fun WebuiConversation(
     blocks: List<Block>,
     onDecision: (Int, String) -> Unit = { _, _ -> },
-    modifier = Modifier = Modifier,
+    modifier: Modifier = Modifier,
 ) {
     val turns = remember(blocks) { buildTurns(blocks) }
     val listState = rememberLazyListState()

@@ -103,7 +103,7 @@ fun WebuiComposer(
     onAdd: () -> Unit = {},
     onProject: () -> Unit = {},
     onMic: () -> Unit = {},
-    modifier = Modifier = Modifier,
+    modifier: Modifier = Modifier,
 ) {
     // 一次只开一个菜单（web 上 permission/model 也互斥）
     var openMenu by remember { mutableStateOf(ComposerMenu.None) }

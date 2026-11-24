@@ -114,7 +114,7 @@ fun WebuiBottomPanel(
 private fun BottomAction(
     svg: String,
     label: String,
-    modifier = Modifier,
+    modifier: Modifier,
     onClick: () -> Unit,
 ) {
     Row(
