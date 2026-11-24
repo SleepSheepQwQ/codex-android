@@ -352,6 +352,9 @@ private fun ActivityRow(
     expanded: Boolean,
     onToggle: () -> Unit,
 ) {
+    // CSS 后段（native timeline）覆盖值：
+    // .activity-item{grid-template-columns:16px minmax(0,1fr);min-height:20px;column-gap:4px;padding:0;margin-top:4px}
+    // .activity-group{color:var(--app-text-secondary)}
     val failed = isFailure(block.status)
     val settled = isSuccess(block.status)
     val tint = when {
@@ -362,15 +365,10 @@ private fun ActivityRow(
     val canExpand = !block.output.isNullOrBlank()
 
     val copy = buildAnnotatedString {
-        append(block.title)                     // .activity-name：--app-text
+        append(block.title)
         if (block.detail.isNotBlank()) {
             append("  ")
-            pushStyle(
-                SpanStyle(
-                    color = Tokens.Faint,       // .activity-detail：--faint
-                    fontSize = Tokens.FontTiny, // 9.5sp
-                )
-            )
+            pushStyle(SpanStyle(color = Tokens.Faint, fontSize = Tokens.FontTiny))
             append(block.detail)
             pop()
         }
@@ -379,14 +377,12 @@ private fun ActivityRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = Tokens.ActivityH)   // 34dp
-            .clip(RoundedCornerShape(Tokens.RadiusRow))  // 7dp
-            .clickable(enabled = canExpand, onClick = onToggle)
-            .padding(horizontal = 7.dp, vertical = 5.dp),
+            .padding(top = 4.dp)
+            .heightIn(min = 20.dp)
+            .clickable(enabled = canExpand, onClick = onToggle),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // 第 1 列：20dp 状态/展开位（webui 放 .activity-motion 图标，这里用字形代替）
-        Box(Modifier.width(20.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.width(16.dp), contentAlignment = Alignment.Center) {
             Text(
                 text = when {
                     canExpand && expanded -> "▾"
@@ -394,47 +390,25 @@ private fun ActivityRow(
                     else -> "•"
                 },
                 color = tint,
-                fontSize = 11.sp,
+                fontSize = 10.sp,
                 lineHeight = 20.sp,
                 fontFamily = FontFamily.Monospace,
             )
         }
-        Spacer(Modifier.width(8.dp))
-        // 第 2 列：name + detail（1fr）
+        Spacer(Modifier.width(4.dp))
         Text(
             text = copy,
-            color = Tokens.Text,
-            fontSize = Tokens.FontMeta,     // 10.5sp
+            color = Tokens.TextSecondary,
+            fontSize = Tokens.FontMeta,
             lineHeight = 20.sp,
             fontFamily = FontFamily.Monospace,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        Spacer(Modifier.width(8.dp))
-        // 第 3 列：18dp 结果位（.activity-result）
-        Box(Modifier.width(18.dp), contentAlignment = Alignment.CenterEnd) {
-            Text(
-                text = when {
-                    failed -> "×"
-                    settled -> "✓"
-                    else -> ""
-                },
-                color = tint,
-                fontSize = 12.sp,
-                lineHeight = 20.sp,
-                fontFamily = FontFamily.Monospace,
-                textAlign = TextAlign.End,
-            )
-        }
     }
 }
 
-/**
- * .activity-output:
- *   margin: 0 7px 7px 35px; padding: 9px; border-radius: 7px; border: 1px --border
- *   background: #111; font: 10.5px/1.55 var(--mono); max-height: 220px
- */
 @Composable
 private fun ActivityOutput(output: String) {
     Text(

@@ -118,17 +118,6 @@ fun ChatComposer(
             )
         }
 
-        // .composer-caption{text-align:center;margin-top:6px;color:#626262;font-size:9px}
-        Text(
-            text = "Codex 可能会出错，请核对重要信息",
-            color = CaptionColor,
-            fontSize = Tokens.FontCaption,
-            lineHeight = 12.sp,
-            textAlign = TextAlign.Center,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 6.dp),
-        )
     }
 }
 

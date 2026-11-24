@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -299,47 +300,47 @@ private fun EmptyState(connected: Boolean, onPick: (String) -> Unit) {
 
 @Composable
 private fun ToolsGroup(items: List<Block.Tool>, groupKey: String) {
-    // .activity-group{margin-top:11px;border-top:1px solid var(--border)}
-    // .activity-summary{height:34px;gap:8px;font-size:11px;color:var(--muted)}
-    var open by remember(groupKey) { mutableStateOf(false) }
+    // 最终 CSS（native timeline 段）：
+    // .activity-group{margin-top:0;border-top:0;color:var(--app-text-secondary)}
+    // .activity-summary{min-height:20px;gap:4px;padding:0;font-size:13px;line-height:20px}
+    // .activity-group.single .activity-summary{display:none}
+    var open by remember(groupKey) { mutableStateOf(items.size == 1) }
     val running = items.any { it.status == "running" || it.status == "inProgress" }
 
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(top = 11.dp)
-            .ruleTop(Tokens.Border),
-    ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .height(Tokens.ActivityH)
-                .clickable { open = !open },
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
+    Column(Modifier.fillMaxWidth()) {
+        if (items.size > 1) {
+            Row(
                 Modifier
-                    .size(6.dp)
-                    .clip(CircleShape)
-                    .background(if (running) Tokens.Warning else Tokens.Success)
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                summaryOf(items),
-                color = Tokens.Muted,
-                fontSize = Tokens.FontTitle,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                if (open) "▾" else "▸",
-                color = Tokens.Faint,
-                fontSize = Tokens.FontMeta,
-            )
+                    .fillMaxWidth()
+                    .heightIn(min = 20.dp)
+                    .clickable { open = !open },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(if (running) Tokens.Warning else Tokens.Success)
+                )
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    summaryOf(items),
+                    color = Tokens.TextSecondary,
+                    fontSize = 13.sp,
+                    lineHeight = 20.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    if (open) "▾" else "▸",
+                    color = Tokens.Faint,
+                    fontSize = 10.sp,
+                )
+            }
         }
         if (open) {
-            Column(Modifier.padding(top = 2.dp, bottom = 5.dp)) {
+            Column(Modifier.padding(top = 4.dp)) {
                 items.forEach { ToolCard(it) }
             }
         }

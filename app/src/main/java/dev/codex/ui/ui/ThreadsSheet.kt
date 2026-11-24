@@ -313,19 +313,15 @@ private fun ThreadRow(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        // .thread-meta{font-size:10px;color:var(--faint)}
-        Row(
-            Modifier.padding(start = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            val time = relativeTime(thread.updatedAt)
-            if (time.isNotEmpty()) {
-                Text(time, color = Tokens.Faint, fontSize = 10.sp, maxLines = 1)
-            }
-            if (loading) {
-                Text("载入中", color = Tokens.Faint, fontSize = 10.sp, maxLines = 1)
-            }
+        // .thread-meta{display:none}（最终 CSS 隐藏时间与元数据；只保留加载态）
+        if (loading) {
+            Text(
+                "载入中",
+                color = Tokens.Faint,
+                fontSize = 10.sp,
+                maxLines = 1,
+                modifier = Modifier.padding(start = 8.dp),
+            )
         }
         // .thread-delete{width:22px;height:22px;border-radius:6px;color:var(--app-text-secondary);icon 14px}
         // hover 才显形；触屏没有 hover，常显
