@@ -96,6 +96,8 @@ fun WebuiApp(
     currentThreadId: String? = null,
     onSelectThread: (String) -> Unit = {},
     onDeleteThread: (String) -> Unit = {},
+    error: String? = null,
+    onErrorShown: () -> Unit = {},
 ) {
     var sidebarOpen by remember { mutableStateOf(false) }
     var summaryOpen by remember { mutableStateOf(false) }
@@ -104,6 +106,13 @@ fun WebuiApp(
     var bottomPanelOpen by remember { mutableStateOf(false) }
     var folderOpen by remember { mutableStateOf(false) }
     var toastText by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(error) {
+        if (error != null) {
+            toastText = error
+            onErrorShown()
+        }
+    }
 
     // add：系统文件选择器（无需权限）；项目：OpenDocumentTree
     // 目录浏览：读 App 可访问的文件系统（无存储权限时只列 App 私有目录）

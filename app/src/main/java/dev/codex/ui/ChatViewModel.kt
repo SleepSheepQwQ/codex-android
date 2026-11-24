@@ -9,6 +9,7 @@ import dev.codex.ui.codex.CodexEvent
 import dev.codex.ui.codex.int
 import dev.codex.ui.codex.obj
 import dev.codex.ui.codex.str
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -138,6 +139,7 @@ data class UiState(
     val modelLabel: String = "model",
     val efforts: List<String> = emptyList(),
     val effort: String? = null,
+    val input: String = "",
     val threadId: String? = null,
     val turnId: String? = null,
     val blocks: List<Block> = emptyList(),
@@ -169,12 +171,13 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     private var localSeq = 0
     private var booted = false
+    private var openThreadGeneration = 0
 
     init {
-        client.connect(viewModelScope)
-        viewModelScope.launch {
+        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
             client.events.collect { event -> onEvent(event) }
         }
+        client.connect(viewModelScope)
         viewModelScope.launch {
             // 先给 socket 一点时间；若失败，Link("open") 会再触发一次 boot
             kotlinx.coroutines.delay(400)
@@ -215,6 +218,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     modelLabel = chosen?.label ?: "model",
                     efforts = chosen?.efforts ?: emptyList(),
                     effort = chosen?.defaultEffort ?: chosen?.efforts?.firstOrNull(),
+                    status = "空闲",
                 )
             }
         } catch (e: Exception) {
@@ -223,10 +227,29 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         }
         runCatching {
             refreshThreads()
-            // 启动时恢复最近一次会话（与 codex-webui 一致：列表里第一项即最近活动）
-            val latest = _state.value.threads.firstOrNull()
-            if (latest != null && _state.value.threadId == null) {
-                openThread(latest.id)
+            val currentThreadId = _state.value.threadId
+            if (currentThreadId != null) {
+                val resumed = client.call(
+                    "thread/resume",
+                    buildJsonObject { put("threadId", currentThreadId) },
+                    15000,
+                )
+                val resumedThread = resumed.obj("thread")
+                val resumedCwd = resumedThread?.str("cwd")
+                    ?: (resumedThread?.get("environments") as? JsonArray)
+                        ?.firstOrNull()
+                        ?.let { it as? JsonObject }
+                        ?.str("cwd")
+                update {
+                    it.copy(
+                        cwd = resumedCwd ?: it.cwd,
+                        status = "空闲",
+                    )
+                }
+            } else {
+                // 首次启动恢复最近一次会话（与 codex-webui 一致）。
+                val latest = _state.value.threads.firstOrNull()
+                if (latest != null) openThread(latest.id)
             }
         }
     }
@@ -254,9 +277,15 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             is CodexEvent.Link -> {
                 update {
                     when (event.state) {
-                        "open" -> it.copy(connected = true, status = "空闲")
-                        "down" -> it.copy(connected = false, status = "连接断开，重连中…")
-                        else -> it.copy(connected = false, status = "已断开")
+                        "open" -> it.copy(connected = true, status = "初始化中…")
+                        "down", "closed" -> {
+                            booted = false
+                            it.copy(connected = false, status = "连接断开，重连中…")
+                        }
+                        else -> {
+                            booted = false
+                            it.copy(connected = false, status = "已断开")
+                        }
                     }
                 }
                 // 重连成功时如果上次 boot 失败（后端起得比 App 晚），补一次握手
@@ -291,7 +320,20 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
             "turn/completed" -> {
                 flushDeltas()
-                update { it.copy(turnId = null, status = "空闲") }
+                val items = params.obj("turn")?.get("items") as? JsonArray
+                items?.forEach { element ->
+                    val item = element as? JsonObject ?: return@forEach
+                    addItem(item, completed = true)
+                }
+                update { state ->
+                    state.copy(
+                        turnId = null,
+                        status = "空闲",
+                        blocks = state.blocks.map { block ->
+                            if (block is Block.Think) block.copy(streaming = false) else block
+                        },
+                    )
+                }
                 viewModelScope.launch { runCatching { refreshThreads() } }
             }
 
@@ -643,6 +685,10 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         else -> ""
     }
 
+    fun setInput(text: String) {
+        update { it.copy(input = text) }
+    }
+
     fun send(text: String) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return
@@ -653,6 +699,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         update {
             it.copy(
                 blocks = it.blocks + Block.User(optimisticKey, trimmed),
+                input = "",
                 error = null,
             )
         }
@@ -698,7 +745,13 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 val newTurn = result.obj("turn")?.str("id")
                 if (newTurn != null) update { it.copy(turnId = newTurn) }
             } catch (e: Exception) {
-                update { it.copy(error = e.message ?: "发送失败") }
+                update { state ->
+                    state.copy(
+                        blocks = state.blocks.filterNot { it.key == optimisticKey },
+                        input = state.input.ifBlank { trimmed },
+                        error = e.message ?: "发送失败",
+                    )
+                }
             } finally {
                 sendMutex.unlock()
             }
@@ -715,6 +768,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 put("approvalPolicy", mode.approvalPolicy)
                 put("approvalsReviewer", mode.approvalsReviewer)
                 put("sandbox", mode.sandbox)
+                _state.value.cwd?.let { put("cwd", it) }
+                put("sessionStartSource", "startup")
             }
         )
         val thread = result.obj("thread")
@@ -797,13 +852,16 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     /** 开一个新 thread：清空消息流，下一次发送会自动 thread/start。 */
     fun newThread() {
+        openThreadGeneration++
         update {
             it.copy(
                 threadId = null,
                 turnId = null,
                 blocks = emptyList(),
+                input = "",
                 status = "空闲",
                 usage = null,
+                loadingThread = null,
                 error = null,
             )
         }
@@ -841,6 +899,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     /** 打开历史会话：与 codex-webui 一致，用 thread/read(includeTurns) 一次拿全，再 resume。 */
     fun openThread(id: String) {
         if (id == _state.value.threadId) return
+        val generation = ++openThreadGeneration
         viewModelScope.launch {
             update { it.copy(loadingThread = id, error = null) }
             try {
@@ -852,10 +911,23 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     },
                     25000,
                 )
+                if (generation != openThreadGeneration) return@launch
+                val thread = result.obj("thread")
+                val threadCwd = thread?.str("cwd")
+                    ?: (thread?.get("environments") as? JsonArray)
+                        ?.firstOrNull()
+                        ?.let { it as? JsonObject }
+                        ?.str("cwd")
                 update {
-                    it.copy(blocks = emptyList(), threadId = id, turnId = null, usage = null)
+                    it.copy(
+                        blocks = emptyList(),
+                        threadId = id,
+                        turnId = null,
+                        usage = null,
+                        cwd = threadCwd ?: it.cwd,
+                    )
                 }
-                val turns = result.obj("thread")?.get("turns") as? JsonArray
+                val turns = thread?.get("turns") as? JsonArray
                 turns?.forEach { turnElement ->
                     val turn = turnElement as? JsonObject ?: return@forEach
                     val items = turn["items"] as? JsonArray ?: return@forEach
@@ -864,15 +936,27 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                         addItem(item, completed = true)
                     }
                 }
-                runCatching {
+                val resumed = runCatching {
                     client.call("thread/resume", buildJsonObject { put("threadId", id) }, 15000)
-                }
+                }.getOrNull()
+                if (generation != openThreadGeneration) return@launch
+                val resumedThread = resumed?.obj("thread")
+                val resumedCwd = resumedThread?.str("cwd")
+                    ?: (resumedThread?.get("environments") as? JsonArray)
+                        ?.firstOrNull()
+                        ?.let { it as? JsonObject }
+                        ?.str("cwd")
+                if (resumedCwd != null) update { it.copy(cwd = resumedCwd) }
                 update { it.copy(status = "空闲") }
                 runCatching { refreshThreads() }
             } catch (e: Exception) {
-                update { it.copy(error = "打开会话失败：${e.message}") }
+                if (generation == openThreadGeneration) {
+                    update { it.copy(error = "打开会话失败：${e.message}") }
+                }
             } finally {
-                update { it.copy(loadingThread = null) }
+                if (generation == openThreadGeneration) {
+                    update { it.copy(loadingThread = null) }
+                }
             }
         }
     }

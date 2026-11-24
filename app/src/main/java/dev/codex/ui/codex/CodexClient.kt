@@ -2,6 +2,7 @@ package dev.codex.ui.codex
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -53,6 +54,9 @@ class CodexClient(private val url: String) {
         .build()
 
     private var socket: WebSocket? = null
+    private var reconnectJob: Job? = null
+    @Volatile
+    private var closing = false
     private var seq = 0
     private val pending = ConcurrentHashMap<Int, CompletableDeferred<JsonObject>>()
     private val _events = MutableSharedFlow<CodexEvent>(
@@ -65,30 +69,59 @@ class CodexClient(private val url: String) {
     var connected: Boolean = false
         private set
 
+    @Synchronized
     fun connect(scope: CoroutineScope) {
+        if (closing || socket != null) return
+        reconnectJob?.cancel()
+        reconnectJob = null
         val request = Request.Builder().url(url).build()
-        socket = http.newWebSocket(request, object : WebSocketListener() {
+        lateinit var webSocket: WebSocket
+        webSocket = http.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
+                if (closing || socket !== webSocket) return
                 connected = true
                 _events.tryEmit(CodexEvent.Link("open"))
             }
 
-            override fun onMessage(webSocket: WebSocket, text: String) = handle(text)
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                if (socket === webSocket) handle(text)
+            }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                if (socket !== webSocket) return
+                socket = null
                 connected = false
+                failPending("连接断开")
                 _events.tryEmit(CodexEvent.Link("down"))
-                scope.launch {
-                    delay(1500)
-                    connect(scope)
-                }
+                scheduleReconnect(scope)
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                if (socket !== webSocket) return
+                socket = null
                 connected = false
-                _events.tryEmit(CodexEvent.Link("closed"))
+                failPending("连接已关闭")
+                _events.tryEmit(CodexEvent.Link("down"))
+                scheduleReconnect(scope)
             }
         })
+        socket = webSocket
+    }
+
+    @Synchronized
+    private fun scheduleReconnect(scope: CoroutineScope) {
+        if (closing || reconnectJob?.isActive == true) return
+        reconnectJob = scope.launch {
+            delay(1500)
+            synchronized(this@CodexClient) { reconnectJob = null }
+            connect(scope)
+        }
+    }
+
+    private fun failPending(message: String) {
+        val snapshot = pending.values.toList()
+        pending.clear()
+        snapshot.forEach { it.completeExceptionally(IllegalStateException(message)) }
     }
 
     private fun handle(text: String) {
@@ -100,7 +133,7 @@ class CodexClient(private val url: String) {
         if (id != null && method == null) {
             val deferred = pending.remove(id) ?: return
             val error = obj["error"]
-            if (error != null) {
+            if (error != null && error !is JsonNull) {
                 deferred.completeExceptionally(IllegalStateException(error.toString().take(300)))
             } else {
                 deferred.complete(obj.obj("result") ?: JsonObject(emptyMap()))
@@ -139,7 +172,10 @@ class CodexClient(private val url: String) {
         val id = ++seq
         val deferred = CompletableDeferred<JsonObject>()
         pending[id] = deferred
-        ws.send(build(id, method, params).toString())
+        if (!ws.send(build(id, method, params).toString())) {
+            pending.remove(id)
+            deferred.completeExceptionally(IllegalStateException("发送失败"))
+        }
         return try {
             withTimeout(timeoutMs) { deferred.await() }
         } finally {
@@ -162,9 +198,13 @@ class CodexClient(private val url: String) {
     }
 
     fun close() {
+        closing = true
+        reconnectJob?.cancel()
+        reconnectJob = null
         socket?.close(1000, null)
         socket = null
         connected = false
+        failPending("连接已关闭")
     }
 
     // 与 codex-webui/server.ts 的 sendRaw({ id, method, params }) 完全一致：

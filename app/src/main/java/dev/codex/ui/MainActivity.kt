@@ -10,9 +10,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -28,7 +25,6 @@ class MainActivity : ComponentActivity() {
             CodexTheme {
                 val vm: ChatViewModel = viewModel()
                 val state by vm.state.collectAsState()
-                var input by remember { mutableStateOf("") }
 
                 Box(
                     Modifier
@@ -54,15 +50,9 @@ class MainActivity : ComponentActivity() {
                             ?.label
                             ?: "请求审批",
                         models = state.models,
-                        input = input,
-                        onInput = { input = it },
-                        onSend = {
-                            val text = input.trim()
-                            if (text.isNotEmpty()) {
-                                vm.send(text)
-                                input = ""
-                            }
-                        },
+                        input = state.input,
+                        onInput = { vm.setInput(it) },
+                        onSend = { vm.send(state.input) },
                         onStop = { vm.stop() },
                         onNewTask = { vm.newThread() },
                         onPickModel = { vm.chooseModel(it) },
@@ -79,6 +69,8 @@ class MainActivity : ComponentActivity() {
                         currentThreadId = state.threadId,
                         onSelectThread = { vm.openThread(it) },
                         onDeleteThread = { vm.deleteThread(it) },
+                        error = state.error,
+                        onErrorShown = { vm.clearError() },
                     )
                 }
             }
