@@ -193,8 +193,16 @@ fun WebuiApp(
                         sidebarOpen = !sidebarOpen
                     }
                     TopAction(Svg.panelBottom, "Toggle terminal panel") { bottomPanelOpen = !bottomPanelOpen }
-                    TopAction(Svg.info, "Toggle summary") { summaryOpen = true }
-                    TopAction(Svg.panelRight, "Toggle side panel") { sidePanelOpen = true }
+                    TopAction(Svg.info, "Toggle summary") {
+                        val open = !summaryOpen
+                        summaryOpen = open
+                        if (open) sidePanelOpen = false
+                    }
+                    TopAction(Svg.panelRight, "Toggle side panel") {
+                        val open = !sidePanelOpen
+                        sidePanelOpen = open
+                        if (open) summaryOpen = false
+                    }
                 }
             }
 
@@ -258,38 +266,13 @@ fun WebuiApp(
             }
         }
 
-        // ---------- .sidebar (手机: fixed 抽屉) ----------
-        if (sidebarOpen) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(Color(0x66000000))
-                    .clickable { sidebarOpen = false }
-            )
-            WebuiSidePanel(
-                visible = sidePanelOpen,
-                changeCount = 0,
-                onClose = { sidePanelOpen = false },
-                onAction = { toastText = it },
-            )
+        // 手机端固定浮层都从 topbar 下方开始（CSS: inset:46px 0 0）。
+        val overlayModifier = Modifier
+            .fillMaxSize()
+            .padding(top = Tokens.TopbarH)
 
-            // 设置 / 项目选择 / toast
-            WebuiSettingsDialog(
-                visible = settingsOpen,
-                modelLabel = modelLabel,
-                effortLabel = effortLabel,
-                permissionLabel = permissionLabel,
-                onClose = { settingsOpen = false },
-            )
-            WebuiFolderDialog(
-                visible = folderOpen,
-                currentPath = folderPath,
-                entries = folderEntries,
-                onPick = { picked -> onFolderPicked(picked); toastText = "工作目录：$picked"; folderOpen = false },
-                onClose = { folderOpen = false },
-                onNavigate = { folderPath = it },
-            )
-            // .summary-panel（手机：fixed inset 46 0 0）
+        // ---------- .summary-panel / .side-panel (同一时刻只显示一个) ----------
+        Box(overlayModifier) {
             WebuiSummaryPanel(
                 visible = summaryOpen,
                 workspace = threadPath.substringAfterLast('/').ifBlank { null },
@@ -300,28 +283,66 @@ fun WebuiApp(
                 usageText = usageText,
                 onClose = { summaryOpen = false },
             )
-            WebuiSidebar(
-                threads = threads,
-                currentThreadId = currentThreadId,
-                connected = connected,
-                statusText = status,
-                onNewTask = { sidebarOpen = false; onNewTask() },
-                onSelectThread = { sidebarOpen = false; onSelectThread(it) },
-                onDeleteThread = onDeleteThread,
-                onRefresh = onOpenThreads,
-                onSettings = { settingsOpen = true },
-                onUsage = { summaryOpen = true },
+            WebuiSidePanel(
+                visible = sidePanelOpen,
+                changeCount = 0,
+                onClose = { sidePanelOpen = false },
                 onAction = { toastText = it },
             )
+        }
 
-            WebuiToast(text = toastText)
-            LaunchedEffect(toastText) {
-                if (toastText != null) {
-                    kotlinx.coroutines.delay(2200)
-                    toastText = null
-                }
+        // ---------- .sidebar (手机: fixed 抽屉) ----------
+        if (sidebarOpen) {
+            Box(
+                overlayModifier
+                    .background(Color(0x66000000))
+                    .clickable { sidebarOpen = false }
+            )
+            Box(overlayModifier) {
+                WebuiSidebar(
+                    threads = threads,
+                    currentThreadId = currentThreadId,
+                    connected = connected,
+                    statusText = status,
+                    onNewTask = { sidebarOpen = false; onNewTask() },
+                    onSelectThread = { sidebarOpen = false; onSelectThread(it) },
+                    onDeleteThread = onDeleteThread,
+                    onRefresh = onOpenThreads,
+                    onSettings = { settingsOpen = true },
+                    onUsage = {
+                        sidebarOpen = false
+                        sidePanelOpen = false
+                        summaryOpen = true
+                    },
+                    onAction = { toastText = it },
+                )
             }
+        }
 
+        // 对话框不依赖任何抽屉的可见状态。
+        WebuiSettingsDialog(
+            visible = settingsOpen,
+            modelLabel = modelLabel,
+            effortLabel = effortLabel,
+            permissionLabel = permissionLabel,
+            onClose = { settingsOpen = false },
+        )
+        WebuiFolderDialog(
+            visible = folderOpen,
+            currentPath = folderPath,
+            entries = folderEntries,
+            onPick = { picked -> onFolderPicked(picked); toastText = "工作目录：$picked"; folderOpen = false },
+            onClose = { folderOpen = false },
+            onNavigate = { folderPath = it },
+        )
+
+        // toast 必须是根 Box 的最后一个 child，才能盖住所有浮层。
+        WebuiToast(text = toastText)
+        LaunchedEffect(toastText) {
+            if (toastText != null) {
+                kotlinx.coroutines.delay(2200)
+                toastText = null
+            }
         }
     }
 }
