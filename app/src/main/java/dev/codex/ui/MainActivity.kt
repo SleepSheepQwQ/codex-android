@@ -6,13 +6,19 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.view.WindowCompat
-import dev.codex.ui.ui.ChatScreen
+import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.codex.ui.ui.CodexTheme
+import dev.codex.ui.PermissionModes
+import dev.codex.ui.ui.webui.WebuiApp
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -20,13 +26,50 @@ class MainActivity : ComponentActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         setContent {
             CodexTheme {
+                val vm: ChatViewModel = viewModel()
+                val state by vm.state.collectAsState()
+                var input by remember { mutableStateOf("") }
+
                 Box(
                     Modifier
                         .fillMaxSize()
                         .background(MaterialTheme.colorScheme.background)
                         .statusBarsPadding()
                 ) {
-                    ChatScreen()
+                    WebuiApp(
+                        blocks = state.blocks,
+                        connected = state.connected,
+                        busy = state.busy,
+                        status = state.status,
+                        threadTitle = state.threads
+                            .firstOrNull { it.id == state.threadId }
+                            ?.title
+                            ?.takeIf { it.isNotBlank() && it != "null" }
+                            ?: "新任务",
+                        threadPath = state.cwd ?: "",
+                        modelLabel = state.modelLabel,
+                        effortLabel = state.effort ?: "",
+                        permissionLabel = PermissionModes
+                            .firstOrNull { it.id == state.permission }
+                            ?.label
+                            ?: "请求审批",
+                        models = state.models,
+                        input = input,
+                        onInput = { input = it },
+                        onSend = {
+                            val text = input.trim()
+                            if (text.isNotEmpty()) {
+                                vm.send(text)
+                                input = ""
+                            }
+                        },
+                        onStop = { vm.stop() },
+                        onNewTask = { vm.newThread() },
+                        onPickModel = { vm.chooseModel(it) },
+                        onPickEffort = { vm.chooseEffort(it) },
+                        onPickPermission = { vm.choosePermission(it) },
+                        onOpenThreads = { vm.refreshThreadList() },
+                    )
                 }
             }
         }
