@@ -103,6 +103,7 @@ fun WebuiComposer(
     onAdd: () -> Unit = {},
     onProject: () -> Unit = {},
     onMic: () -> Unit = {},
+    onSlashCommand: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     // 一次只开一个菜单（web 上 permission/model 也互斥）
@@ -126,6 +127,28 @@ fun WebuiComposer(
     val currentModel = models.firstOrNull { it.label == modelLabel }
     val effortOptions = currentModel?.efforts?.takeIf { it.isNotEmpty() }
         ?: listOf("low", "high", "max")
+
+    fun submitInput() {
+        val command = input.trim()
+            .lowercase()
+            .takeIf { it.startsWith("/") && !it.contains(' ') }
+            ?.removePrefix("/")
+        when (command) {
+            "model", "reasoning" -> {
+                openMenu = ComposerMenu.Model
+                onInput("")
+            }
+            "project" -> {
+                onInput("")
+                onProject()
+            }
+            "plan", "mcp", "compact", "status" -> {
+                onInput("")
+                onSlashCommand(command)
+            }
+            else -> onSend()
+        }
+    }
 
     // ---------- .composer-dock { padding:8px }（safe-area / IME 由外层负责） ----------
     Column(
@@ -279,7 +302,7 @@ fun WebuiComposer(
                     SendButton(
                         busy = busy,
                         enabled = busy || input.isNotBlank(),
-                        onSend = onSend,
+                        onSend = { submitInput() },
                         onStop = onStop,
                     )
                 }

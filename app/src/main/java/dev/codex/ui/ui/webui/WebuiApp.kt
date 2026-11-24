@@ -250,6 +250,15 @@ fun WebuiApp(
                     usagePercent = usagePercent,
                     onAdd = { filePicker.launch("*/*") },
                     onProject = { folderOpen = true },
+                    onSlashCommand = { command ->
+                        toastText = when (command) {
+                            "status" -> currentThreadId?.let { "任务 ID：$it" } ?: "当前没有活动任务"
+                            "plan" -> "Plan mode 尚未接入原生 Composer"
+                            "mcp" -> "MCP 状态需要桌面端状态接口"
+                            "compact" -> "上下文压缩需要 Codex 命令桥接"
+                            else -> "命令 /$command 暂不可用"
+                        }
+                    },
                     onMic = {
                         runCatching {
                             voicePicker.launch(
