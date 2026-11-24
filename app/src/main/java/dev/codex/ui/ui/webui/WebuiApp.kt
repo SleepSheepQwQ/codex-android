@@ -347,6 +347,7 @@ fun WebuiApp(
             Box(Modifier.weight(1f)) {
                 WebuiConversation(
                     blocks = blocks,
+                    cwd = threadPath,
                     onDecision = { id, d ->
                         if (!onDecision(id, d)) toastText = "审批发送失败，请重试"
                     },

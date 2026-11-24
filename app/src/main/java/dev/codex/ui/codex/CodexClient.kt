@@ -155,7 +155,8 @@ class CodexClient(private val url: String) {
 
         if (requestId != null && method == null) {
             val responseId = (requestId as? RequestId.Numeric)?.value ?: return
-            val deferred = pending.remove(responseId) ?: return
+            if (responseId !in Int.MIN_VALUE.toLong()..Int.MAX_VALUE.toLong()) return
+            val deferred = pending.remove(responseId.toInt()) ?: return
             val error = obj["error"]
             if (error != null && error !is JsonNull) {
                 deferred.completeExceptionally(IllegalStateException(error.toString().take(300)))

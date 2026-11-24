@@ -3,6 +3,7 @@ package dev.codex.ui.ui.webui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -42,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.codex.ui.Block
+import dev.codex.ui.codex.RequestId
 import dev.codex.ui.codex.int
 import dev.codex.ui.codex.obj
 import dev.codex.ui.codex.str
@@ -129,7 +131,8 @@ private fun groupStream(blocks: List<Block>): List<StreamRow> {
 @Composable
 fun WebuiConversation(
     blocks: List<Block>,
-    onDecision: (Int, String) -> Unit = { _, _ -> },
+    cwd: String = "",
+    onDecision: (RequestId, String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     val turns = remember(blocks) { buildTurns(blocks) }
@@ -159,13 +162,13 @@ fun WebuiConversation(
         verticalArrangement = Arrangement.spacedBy(16.dp), // .turn margin-bottom 16
     ) {
         items(turns, key = { it.user?.key ?: it.final?.key ?: it.hashCode().toString() }) { turn ->
-            TurnView(turn, onDecision)
+            TurnView(turn, cwd, onDecision)
         }
     }
 }
 
 @Composable
-private fun TurnView(turn: TurnGroups, onDecision: (Int, String) -> Unit) {
+private fun TurnView(turn: TurnGroups, cwd: String, onDecision: (RequestId, String) -> Unit) {
     Column(Modifier.fillMaxWidth()) {
         turn.user?.let { UserMessage(it) }
 
@@ -180,8 +183,8 @@ private fun TurnView(turn: TurnGroups, onDecision: (Int, String) -> Unit) {
                 if (index > 0) Spacer(Modifier.height(16.dp))
                 when (row) {
                     is StreamRow.One -> when (val b = row.block) {
-                        is Block.Agent -> Commentary(b)
-                        is Block.Think -> ReasoningRow(b)
+                        is Block.Agent -> Commentary(b, cwd)
+                        is Block.Think -> ReasoningRow(b, cwd)
                         is Block.Tool -> ToolRow(b)
                         is Block.Ask -> ApprovalCard(b, onDecision)
                         is Block.User -> Unit
@@ -202,7 +205,7 @@ private fun TurnView(turn: TurnGroups, onDecision: (Int, String) -> Unit) {
             }
 
             // .turn-final-slot
-            turn.final?.let { FinalMessage(it) }
+            turn.final?.let { FinalMessage(it, cwd) }
         }
     }
 }
@@ -232,14 +235,14 @@ private fun UserMessage(block: Block.User) {
 
 /** .assistant-response.assistant-commentary：留在流里 */
 @Composable
-private fun Commentary(block: Block.Agent) {
-    MarkdownBody(block.text)
+private fun Commentary(block: Block.Agent, cwd: String) {
+    MarkdownBody(block.text, cwd = cwd)
 }
 
 /** .assistant-response（final-slot） */
 @Composable
-private fun FinalMessage(block: Block.Agent) {
-    MarkdownBody(block.text)
+private fun FinalMessage(block: Block.Agent, cwd: String) {
+    MarkdownBody(block.text, cwd = cwd)
 }
 
 /* ---------------------------------------------------------------------------
@@ -266,7 +269,7 @@ private fun activityIcon(title: String): String = when (title) {
  * 生成期间也能展开，正文随 delta 流式更新，完成后保留展开状态。
  */
 @Composable
-private fun ReasoningRow(block: Block.Think) {
+private fun ReasoningRow(block: Block.Think, cwd: String) {
     var open by remember(block.key) { mutableStateOf(false) }
 
     Column(
@@ -325,7 +328,7 @@ private fun ReasoningRow(block: Block.Think) {
                         lineHeight = 19.sp,
                     )
                 } else {
-                    MarkdownBody(text)
+                    MarkdownBody(text, cwd = cwd)
                 }
             }
         }
@@ -498,11 +501,153 @@ private fun CommandShell(command: String, output: String, failed: Boolean) {
  * ------------------------------------------------------------------------- */
 
 private val FileHeadBg = Color(0xFF202020)
+private val DiffAddBg = Color(0x1F3FB950)
+private val DiffDeleteBg = Color(0x1FEF5350)
+
+private data class ReviewLine(
+    val type: String,
+    val text: String,
+)
+
+private data class ReviewHunk(
+    val header: String,
+    val lines: List<ReviewLine>,
+)
+
+private data class ReviewFile(
+    val path: String,
+    val linesAdded: Int,
+    val linesDeleted: Int,
+    val hunks: List<ReviewHunk>,
+)
+
+private data class ReviewDiff(
+    val files: List<ReviewFile>,
+) {
+    val linesAdded: Int get() = files.sumOf { it.linesAdded }
+    val linesDeleted: Int get() = files.sumOf { it.linesDeleted }
+    val hasChanges: Boolean get() = files.any { it.hunks.isNotEmpty() } &&
+        (linesAdded > 0 || linesDeleted > 0)
+}
+
+private fun cleanDiffPath(value: String): String =
+    value.substringBefore('\t').trim().removePrefix("a/").removePrefix("b/")
+
+private fun parseUnifiedDiff(raw: String): ReviewDiff {
+    val files = mutableListOf<ReviewFile>()
+    var currentFile: ReviewFile? = null
+    var currentHunk: ReviewHunk? = null
+    val gitHeader = Regex("""^diff --git a/(.+) b/(.+)$""")
+
+    fun flushHunk() {
+        val file = currentFile ?: return
+        val hunk = currentHunk ?: return
+        val index = files.indexOf(file)
+        if (index >= 0) files[index] = file.copy(hunks = file.hunks + hunk)
+        currentFile = files[index]
+        currentHunk = null
+    }
+
+    fun flushFile() {
+        flushHunk()
+        currentFile = null
+    }
+
+    raw.replace("\r\n", "\n").split('\n').forEach { line ->
+        val git = gitHeader.matchEntire(line)
+        if (git != null) {
+            flushFile()
+            currentFile = ReviewFile(
+                path = git.groupValues[2],
+                linesAdded = 0,
+                linesDeleted = 0,
+                hunks = emptyList(),
+            )
+            files += currentFile!!
+            return@forEach
+        }
+        if (currentFile == null && line.startsWith("+++ ")) {
+            currentFile = ReviewFile(
+                path = cleanDiffPath(line.removePrefix("+++ ")),
+                linesAdded = 0,
+                linesDeleted = 0,
+                hunks = emptyList(),
+            )
+            files += currentFile!!
+        }
+        val file = currentFile ?: return@forEach
+        when {
+            line.startsWith("+++ ") -> {
+                val path = cleanDiffPath(line.removePrefix("+++ "))
+                if (path.isNotBlank() && path != "/dev/null") {
+                    val index = files.indexOf(file)
+                    if (index >= 0) {
+                        files[index] = file.copy(path = path)
+                        currentFile = files[index]
+                    }
+                }
+            }
+            line.startsWith("@@") -> {
+                flushHunk()
+                currentHunk = ReviewHunk(line, emptyList())
+            }
+            currentHunk != null -> {
+                val type = when {
+                    line.startsWith("+") -> "add"
+                    line.startsWith("-") -> "delete"
+                    line.startsWith("\\ No newline") -> "meta"
+                    else -> "context"
+                }
+                val text = if (type == "add" || type == "delete" || type == "context") {
+                    line.drop(1)
+                } else {
+                    line
+                }
+                currentHunk = currentHunk!!.copy(
+                    lines = currentHunk!!.lines + ReviewLine(type, text),
+                )
+                when (type) {
+                    "add" -> {
+                        val index = files.indexOf(currentFile!!)
+                        files[index] = currentFile!!.copy(linesAdded = currentFile!!.linesAdded + 1)
+                        currentFile = files[index]
+                    }
+                    "delete" -> {
+                        val index = files.indexOf(currentFile!!)
+                        files[index] = currentFile!!.copy(linesDeleted = currentFile!!.linesDeleted + 1)
+                        currentFile = files[index]
+                    }
+                }
+            }
+        }
+    }
+    flushFile()
+    return ReviewDiff(files.filter { it.hunks.isNotEmpty() })
+}
+
+private fun reviewDiffFor(block: Block.Tool): ReviewDiff? {
+    val output = block.output.orEmpty()
+    if (!output.contains("@@")) return null
+    val hasHeader = output.lineSequence().any {
+        it.startsWith("diff --git ") || it.startsWith("+++ ")
+    }
+    val raw = if (hasHeader) {
+        output
+    } else {
+        val path = block.detail.substringBefore(',').trim()
+        if (path.isBlank()) return null
+        "diff --git a/$path b/$path\n--- a/$path\n+++ b/$path\n$output"
+    }
+    return parseUnifiedDiff(raw).takeIf { it.hasChanges }
+}
 
 /** .file-change-card{margin-top:11px;border:1px solid var(--border);border-radius:9px} */
 @Composable
 private fun FileChangeCard(block: Block.Tool) {
-    val stats = diffStats(block.output)
+    val review = remember(block.output, block.detail) { reviewDiffFor(block) }
+    val stats = review?.let { it.linesAdded to it.linesDeleted } ?: diffStats(block.output)
+    var open by remember(block.key) { mutableStateOf(false) }
+    val expandable = review != null
     Column(
         Modifier
             .fillMaxWidth()
@@ -516,6 +661,7 @@ private fun FileChangeCard(block: Block.Tool) {
                 .fillMaxWidth()
                 .height(34.dp)
                 .background(FileHeadBg)
+                .then(if (expandable) Modifier.clickable { open = !open } else Modifier)
                 .padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -560,7 +706,142 @@ private fun FileChangeCard(block: Block.Tool) {
                     fontFamily = FontFamily.Monospace,
                 )
             }
+            if (expandable) {
+                Spacer(Modifier.width(6.dp))
+                WebuiIcon(
+                    if (open) Svg.chevronDown else Svg.chevronRight,
+                    Tokens.Faint,
+                    12.dp,
+                )
+            }
         }
+        if (open && review != null) ReviewDiffBody(review)
+    }
+}
+
+@Composable
+private fun ReviewDiffBody(review: ReviewDiff) {
+    var wrap by remember(review) { mutableStateOf(false) }
+    val vertical = rememberScrollState()
+    val horizontal = rememberScrollState()
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .background(Tokens.Fog)
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "${review.files.size} 个文件",
+                color = Tokens.Muted,
+                fontSize = 10.sp,
+                fontFamily = FontFamily.Monospace,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                if (wrap) "不换行" else "自动换行",
+                color = Tokens.TextSecondary,
+                fontSize = 10.sp,
+                modifier = Modifier.clickable { wrap = !wrap }.padding(4.dp),
+            )
+        }
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(max = 420.dp)
+                .verticalScroll(vertical)
+                .then(if (wrap) Modifier else Modifier.horizontalScroll(horizontal)),
+        ) {
+            review.files.forEach { file ->
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(FileHeadBg)
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        file.path,
+                        color = Tokens.Text,
+                        fontSize = 10.5.sp,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = if (wrap) 2 else 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        "+${file.linesAdded}",
+                        color = Tokens.Success,
+                        fontSize = 10.sp,
+                        fontFamily = FontFamily.Monospace,
+                    )
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        "−${file.linesDeleted}",
+                        color = Tokens.Danger,
+                        fontSize = 10.sp,
+                        fontFamily = FontFamily.Monospace,
+                    )
+                }
+                file.hunks.forEach { hunk ->
+                    Text(
+                        hunk.header,
+                        color = Tokens.Faint,
+                        fontSize = 10.sp,
+                        lineHeight = 18.sp,
+                        fontFamily = FontFamily.Monospace,
+                        softWrap = wrap,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Tokens.Hover)
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
+                    hunk.lines.forEach { line -> DiffLine(line, wrap) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DiffLine(line: ReviewLine, wrap: Boolean) {
+    val background = when (line.type) {
+        "add" -> DiffAddBg
+        "delete" -> DiffDeleteBg
+        else -> Color.Transparent
+    }
+    val marker = when (line.type) {
+        "add" -> "+"
+        "delete" -> "−"
+        "meta" -> "\\"
+        else -> " "
+    }
+    Row(
+        Modifier.fillMaxWidth().background(background).padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Text(
+            marker,
+            color = when (line.type) {
+                "add" -> Tokens.Success
+                "delete" -> Tokens.Danger
+                else -> Tokens.Faint
+            },
+            fontSize = 10.5.sp,
+            lineHeight = 18.sp,
+            fontFamily = FontFamily.Monospace,
+            modifier = Modifier.width(16.dp),
+        )
+        Text(
+            line.text.ifEmpty { " " },
+            color = Tokens.Text,
+            fontSize = 10.5.sp,
+            lineHeight = 18.sp,
+            fontFamily = FontFamily.Monospace,
+            softWrap = wrap,
+            modifier = if (wrap) Modifier.fillMaxWidth() else Modifier,
+        )
     }
 }
 
@@ -671,7 +952,7 @@ private fun approvalView(block: Block.Ask): ApprovalView {
 
 /** .approval-card{border-radius:24px;background:var(--surface);border:0} */
 @Composable
-private fun ApprovalCard(block: Block.Ask, onDecision: (Int, String) -> Unit) {
+private fun ApprovalCard(block: Block.Ask, onDecision: (RequestId, String) -> Unit) {
     if (block.done) return
     var menuOpen by remember(block.key) { mutableStateOf(false) }
     val view = remember(block.key, block.params) { approvalView(block) }

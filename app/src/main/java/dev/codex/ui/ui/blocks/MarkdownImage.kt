@@ -60,19 +60,21 @@ private val imageHttp = OkHttpClient.Builder()
 private suspend fun loadMarkdownBitmap(
     context: android.content.Context,
     source: String,
+    cwd: String,
 ): Result<Bitmap> = withContext(Dispatchers.IO) {
     runCatching {
-        MarkdownImageCache.bitmaps.get(source)?.let { return@runCatching it }
+        val resolved = resolveLocalSource(source, cwd)
+        MarkdownImageCache.bitmaps.get(resolved)?.let { return@runCatching it }
         val bytes = when {
-            source.startsWith("data:image/", ignoreCase = true) -> decodeDataUri(source)
-            source.startsWith("http://", ignoreCase = true) ||
-                source.startsWith("https://", ignoreCase = true) -> downloadImage(source)
-            source.startsWith("content://", ignoreCase = true) ->
-                context.contentResolver.openInputStream(Uri.parse(source))?.use(::readLimited)
+            resolved.startsWith("data:image/", ignoreCase = true) -> decodeDataUri(resolved)
+            resolved.startsWith("http://", ignoreCase = true) ||
+                resolved.startsWith("https://", ignoreCase = true) -> downloadImage(resolved)
+            resolved.startsWith("content://", ignoreCase = true) ->
+                context.contentResolver.openInputStream(Uri.parse(resolved))?.use(::readLimited)
                     ?: error("无法读取 content URI")
-            source.startsWith("file://", ignoreCase = true) ->
-                File(Uri.parse(source).path ?: error("无效 file URI")).inputStream().use(::readLimited)
-            else -> File(source).inputStream().use(::readLimited)
+            resolved.startsWith("file://", ignoreCase = true) ->
+                File(Uri.parse(resolved).path ?: error("无效 file URI")).inputStream().use(::readLimited)
+            else -> File(resolved).inputStream().use(::readLimited)
         } ?: error("图片超过 20 MB")
 
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -88,9 +90,25 @@ private suspend fun loadMarkdownBitmap(
         val opts = BitmapFactory.Options().apply { inSampleSize = sample.coerceAtLeast(1) }
         val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
             ?: error("图片解码失败")
-        MarkdownImageCache.bitmaps.put(source, bitmap)
+        MarkdownImageCache.bitmaps.put(resolved, bitmap)
         bitmap
     }
+}
+
+internal fun resolveLocalSource(source: String, cwd: String): String {
+    var cleaned = source.trim().removePrefix("sandbox:")
+    if (cleaned.startsWith("file://", ignoreCase = true)) return cleaned
+    cleaned = cleaned.removePrefix("file:")
+    if (
+        cleaned.startsWith("data:", ignoreCase = true) ||
+        cleaned.startsWith("http://", ignoreCase = true) ||
+        cleaned.startsWith("https://", ignoreCase = true) ||
+        cleaned.startsWith("content://", ignoreCase = true)
+    ) {
+        return cleaned
+    }
+    val file = File(cleaned)
+    return if (file.isAbsolute || cwd.isBlank()) cleaned else File(cwd, cleaned).path
 }
 
 private fun decodeDataUri(source: String): ByteArray? {
@@ -131,12 +149,13 @@ private fun readLimited(input: InputStream): ByteArray? {
 internal fun MarkdownImage(
     source: String,
     alt: String,
+    cwd: String = "",
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     var expanded by remember(source) { mutableStateOf(false) }
-    val state by produceState<Result<Bitmap>?>(initialValue = null, source) {
-        value = loadMarkdownBitmap(context, source)
+    val state by produceState<Result<Bitmap>?>(initialValue = null, source, cwd) {
+        value = loadMarkdownBitmap(context, source, cwd)
     }
 
     when (val result = state) {

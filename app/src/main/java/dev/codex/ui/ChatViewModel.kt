@@ -512,12 +512,44 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
             "item/fileChange/patchUpdated" -> {
                 val id = params.str("itemId") ?: return
-                val paths = (params["changes"] as? JsonArray)
-                    ?.mapNotNull { (it as? JsonObject)?.str("path") }
-                    ?.joinToString(", ")
-                    ?: return
+                val changes = params["changes"] as? JsonArray ?: return
+                val paths = changes
+                    .mapNotNull { (it as? JsonObject)?.str("path") }
+                    .joinToString(", ")
+                val patch = changesPatch(changes)
                 mutate(id) { block ->
-                    if (block is Block.Tool) block.copy(detail = paths) else block
+                    if (block is Block.Tool) {
+                        block.copy(
+                            detail = paths.ifBlank { block.detail },
+                            output = patch.ifBlank { block.output },
+                        )
+                    } else {
+                        block
+                    }
+                }
+            }
+
+            "turn/diff/updated" -> {
+                val turnId = params.str("turnId") ?: return
+                val diff = params.str("diff")?.takeIf { it.isNotBlank() } ?: return
+                val key = "turn-diff-$turnId"
+                val block = Block.Tool(
+                    key = key,
+                    title = "本轮变更",
+                    detail = diffPaths(diff),
+                    status = "completed",
+                    output = diff,
+                )
+                if (_state.value.blocks.any { it.key == key }) {
+                    mutate(key) { current ->
+                        if (current is Block.Tool) {
+                            current.copy(detail = block.detail, output = diff)
+                        } else {
+                            current
+                        }
+                    }
+                } else {
+                    update { it.copy(blocks = it.blocks + block) }
                 }
             }
 
@@ -546,6 +578,32 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
     }
+
+    private fun changesPatch(changes: JsonArray): String =
+        changes.mapNotNull { element ->
+            val change = element as? JsonObject ?: return@mapNotNull null
+            val path = change.str("path") ?: return@mapNotNull null
+            val diff = change.str("diff").orEmpty()
+            when {
+                diff.startsWith("diff --git ") -> diff
+                diff.startsWith("@@") ->
+                    "diff --git a/$path b/$path\n--- a/$path\n+++ b/$path\n$diff"
+                diff.isBlank() -> ""
+                else -> diff
+            }
+        }.filter { it.isNotBlank() }.joinToString("\n")
+
+    private fun diffPaths(diff: String): String =
+        diff.lineSequence()
+            .mapNotNull { line ->
+                when {
+                    line.startsWith("+++ ") -> line.removePrefix("+++ ").removePrefix("b/")
+                    line.startsWith("diff --git ") -> line.substringAfterLast(" b/")
+                    else -> null
+                }?.substringBefore('\t')?.takeIf { it.isNotBlank() && it != "/dev/null" }
+            }
+            .distinct()
+            .joinToString(", ")
 
     /**
      * app-server 会同时推送其他后台线程和 side task 的通知。
@@ -868,7 +926,14 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 if (title == null) return
                 val detail = toolDetail(type, item)
                 val status = item.str("status") ?: if (completed) "completed" else "running"
-                val output = item.str("aggregatedOutput") ?: item.str("output") ?: item.str("stdout")
+                val output = item.str("aggregatedOutput")
+                    ?: item.str("output")
+                    ?: item.str("stdout")
+                    ?: if (type == "fileChange") {
+                        (item["changes"] as? JsonArray)?.let(::changesPatch)
+                    } else {
+                        null
+                    }
                 if (existing is Block.Tool) {
                     mutate(id) { (it as Block.Tool).copy(status = status, output = output ?: it.output) }
                 } else {

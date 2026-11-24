@@ -39,6 +39,7 @@ import dev.codex.ui.ui.webui.roundFrame
 import dev.codex.ui.ui.Tokens
 import dev.codex.ui.ui.canvas.Rule
 import dev.codex.ui.ui.canvas.panel
+import java.io.File
 
 /**
  * 按 codex-webui 的渲染管线对齐（public/rendering.js）：
@@ -76,6 +77,9 @@ private val olLine = Regex("^(\\s*)(\\d+)[.)]\\s+(.*)$")
 private val hrLine = Regex("^\\s{0,3}([-*_])\\1{2,}\\s*$")
 private val quoteLine = Regex("^\\s*>\\s?(.*)$")
 private val imageToken = Regex("""!\[([^\]]*)]\(([^)\s]+)(?:\s+"[^"]*")?\)""")
+private val codexFileCitation = Regex(""":codex-file-citation\{([^}\r\n]*)}""", RegexOption.IGNORE_CASE)
+private val citationPathAttribute = Regex("""\bpath\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s}]+))""")
+private val localFileReference = Regex("""^((?:/|~/|\./|\.\./|[A-Za-z]:[\\/])[^?#]*?)(?::(\d+)(?:-(\d+))?)?$""")
 
 /* ---------- CSS margin 表（px → dp，1:1） ---------- */
 
@@ -129,6 +133,22 @@ private val tableSep = Regex("^\\|?[\\s:|-]+\\|?$")
 
 private fun splitTableRow(line: String): List<String> =
     line.trim().trim('|').split('|').map { it.trim() }
+
+private fun expandFileCitations(source: String): String =
+    codexFileCitation.replace(source) { match ->
+        val attributes = match.groupValues[1]
+        val path = citationPathAttribute.find(attributes)
+            ?.groupValues
+            ?.drop(1)
+            ?.firstOrNull { it.isNotBlank() }
+            .orEmpty()
+        if (path.isBlank()) {
+            match.value
+        } else {
+            val label = path.substringAfterLast('/').ifBlank { path }
+            "[$label]($path)"
+        }
+    }
 
 private fun parseBlocks(raw: String): List<MdBlock> {
     val out = mutableListOf<MdBlock>()
@@ -257,8 +277,8 @@ private fun parseBlocks(raw: String): List<MdBlock> {
 }
 
 @Composable
-fun MarkdownBody(text: String) {
-    val blocks = remember(text) { parseBlocks(text) }
+fun MarkdownBody(text: String, cwd: String = "") {
+    val blocks = remember(text) { parseBlocks(expandFileCitations(text)) }
     val rows = remember(blocks) { withMargins(blocks) }
 
     Column(Modifier.fillMaxWidth()) {
@@ -266,7 +286,7 @@ fun MarkdownBody(text: String) {
             if (top > 0.dp) Spacer(Modifier.height(top))
             when (block) {
                 is MdBlock.Paragraph -> Text(
-                    text = inline(block.text),
+                    text = inline(block.text, cwd),
                     color = Tokens.Text,
                     fontSize = Tokens.FontBody,
                     lineHeight = Tokens.LineBody,
@@ -275,12 +295,12 @@ fun MarkdownBody(text: String) {
 
                 is MdBlock.Code -> CodeFence(block)
 
-                is MdBlock.Table -> TableBlock(block)
+                is MdBlock.Table -> TableBlock(block, cwd)
 
-                is MdBlock.Image -> MarkdownImage(block.source, block.alt)
+                is MdBlock.Image -> MarkdownImage(block.source, block.alt, cwd = cwd)
 
                 is MdBlock.Heading -> Text(
-                    text = inline(block.text),
+                    text = inline(block.text, cwd),
                     color = Tokens.Text,
                     fontWeight = FontWeight.SemiBold, // font-weight: 600
                     fontSize = when (block.level) {
@@ -313,7 +333,7 @@ fun MarkdownBody(text: String) {
                             .padding(end = 5.dp),
                     )
                     Text(
-                        text = inline(block.text),
+                        text = inline(block.text, cwd),
                         color = Tokens.Text,
                         fontSize = Tokens.FontBody,
                         lineHeight = Tokens.LineBody,
@@ -340,7 +360,7 @@ fun MarkdownBody(text: String) {
                     )
                     Spacer(Modifier.width(20.dp)) // 24px padding-left 扣掉 4px 竖条
                     Text(
-                        text = inline(block.text),
+                        text = inline(block.text, cwd),
                         color = Tokens.Text,
                         fontSize = Tokens.FontBody,
                         lineHeight = Tokens.LineQuote, // line-height: 24px
@@ -363,21 +383,21 @@ fun MarkdownBody(text: String) {
 
 /** .message-text table{width:100%;border-collapse:collapse;font-size:12px} th,td{padding:6px 8px;border:1px solid var(--border)} th{background:#242424} */
 @Composable
-private fun TableBlock(block: MdBlock.Table) {
+private fun TableBlock(block: MdBlock.Table, cwd: String) {
     Column(
         Modifier
             .fillMaxWidth()
             .roundFrame(Tokens.Border, 0.dp)
     ) {
-        TableRow(block.header, header = true, columns = block.header.size)
+        TableRow(block.header, header = true, columns = block.header.size, cwd = cwd)
         block.rows.forEach { cells ->
-            TableRow(cells, header = false, columns = block.header.size)
+            TableRow(cells, header = false, columns = block.header.size, cwd = cwd)
         }
     }
 }
 
 @Composable
-private fun TableRow(cells: List<String>, header: Boolean, columns: Int) {
+private fun TableRow(cells: List<String>, header: Boolean, columns: Int, cwd: String) {
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
         for (c in 0 until columns) {
             Box(
@@ -391,7 +411,7 @@ private fun TableRow(cells: List<String>, header: Boolean, columns: Int) {
                     .padding(horizontal = 8.dp, vertical = 6.dp)
             ) {
                 Text(
-                    cells.getOrNull(c) ?: "",
+                    inline(cells.getOrNull(c) ?: "", cwd),
                     color = Tokens.Text,
                     fontSize = 12.sp,
                     lineHeight = 18.sp,
@@ -428,7 +448,7 @@ private fun CodeFence(block: MdBlock.Code) {
  * Compose 的 AnnotatedString 只能给 span 上色/换字体，画不出 span 级的内边距与圆角，
  * 这里保留字号（12sp）与底色（--app-hover），内边距/圆角由外层排版近似（见交付说明）。
  */
-private fun inline(raw: String): AnnotatedString = buildAnnotatedString {
+private fun inline(raw: String, cwd: String = ""): AnnotatedString = buildAnnotatedString {
     var i = 0
     while (i < raw.length) {
         val c = raw[i]
@@ -492,11 +512,12 @@ private fun inline(raw: String): AnnotatedString = buildAnnotatedString {
                 if (urlEnd > close) {
                     val label = raw.substring(i + 1, close)
                     val url = raw.substring(close + 2, urlEnd).trim()
+                    val resolvedUrl = localFileUrl(url, cwd) ?: url
                     // .message-text a { color: var(--app-link); text-decoration: none }
                     // 可点击：LinkAnnotation 由 Compose 交给系统打开
                     pushLink(
                         LinkAnnotation.Url(
-                            url = url,
+                            url = resolvedUrl,
                             styles = TextLinkStyles(style = SpanStyle(color = Tokens.Link)),
                         )
                     )
@@ -511,4 +532,19 @@ private fun inline(raw: String): AnnotatedString = buildAnnotatedString {
         append(c)
         i++
     }
+}
+
+private fun localFileUrl(value: String, cwd: String): String? {
+    var normalized = value.trim().removePrefix("sandbox:")
+    if (normalized.startsWith("file://", ignoreCase = true)) return normalized
+    normalized = normalized.removePrefix("file:")
+    val match = localFileReference.matchEntire(normalized) ?: return null
+    val path = match.groupValues[1]
+        .replace("~", System.getProperty("user.home").orEmpty())
+    val resolved = if (File(path).isAbsolute || cwd.isBlank()) {
+        path
+    } else {
+        File(cwd, path).path
+    }
+    return "file://" + resolved.replace(" ", "%20")
 }
