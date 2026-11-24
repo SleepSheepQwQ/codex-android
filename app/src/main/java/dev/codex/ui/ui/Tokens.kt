@@ -98,6 +98,17 @@ object Tokens {
     val IconButton = 32.dp
     val ComposerMinH = 54.dp
 
+    /* ---------- --app-* 派生（color-mix 计算值） ---------- */
+
+    /** --app-panel = --app-main */
+    val Panel = Color(0xFF181818)
+    /** --app-text-secondary: color-mix(text 65%, transparent) on #181818 */
+    val TextApp = Color(0xFF9F9F9F)
+    /** --app-text-tertiary: color-mix(text 52%, transparent) on #181818 */
+    val TextAppTertiary = Color(0xFF8A8A8A)
+    /** --app-selection = --app-hover */
+    val Selection = Color(0x0EFFFFFF)
+
     /* ---------- 兼容别名（旧组件仍引用这些名字） ---------- */
 
     val TextPrimary = Text
