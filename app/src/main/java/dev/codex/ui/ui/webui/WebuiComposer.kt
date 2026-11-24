@@ -144,7 +144,7 @@ fun WebuiComposer(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = Tokens.ComposerMinH, max = 190.dp)
-                    .padding(start = 14.dp, end = 14.dp, top = 13.dp, bottom = 7.dp),
+                    .padding(start = 14.dp, end = 14.dp, top = 15.dp, bottom = 9.dp),
                 textStyle = TextStyle(
                     color = Tokens.Text,
                     fontSize = Tokens.FontComposer,
@@ -175,9 +175,9 @@ fun WebuiComposer(
                 Modifier
                     .fillMaxWidth()
                     .heightIn(min = Tokens.ComposerFooterH)
-                    .padding(start = 7.dp, end = 7.dp, top = 4.dp, bottom = 7.dp),
+                    .padding(start = 7.dp, end = 7.dp, top = 3.dp, bottom = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 // ---------- .composer-left ----------
                 Row(
@@ -185,12 +185,11 @@ fun WebuiComposer(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
-                    // .composer-circle-button.add-control { 30x30; radius 8; border 1px }
+                    // .composer-circle-button{width:28px;height:28px;border-radius:50%}
                     Box(
                         Modifier
-                            .size(Tokens.ButtonH)
-                            .clip(RoundedCornerShape(Tokens.RadiusButton))
-                            .roundFrame(Tokens.BorderStrong, Tokens.RadiusButton)
+                            .size(28.dp)
+                            .clip(CircleShape)
                             .clickable { },
                         contentAlignment = Alignment.Center,
                     ) {
@@ -640,8 +639,8 @@ private fun SendButton(
     Box(
         Modifier
             .size(Tokens.SendButton)
-            .clip(RoundedCornerShape(9.dp))
-            .background(Tokens.SendButtonBg)
+            .clip(CircleShape)   // .send-button{border-radius:50%}（后段覆盖）
+            .background(Color(0xFFF2F2F2))  // background:var(--app-text)
             .alpha(if (enabled) 1f else 0.35f)
             .clickable(enabled = enabled) { if (busy) onStop() else onSend() },
         contentAlignment = Alignment.Center,
@@ -668,13 +667,14 @@ private fun ComposerTextButton(
     expanded: Boolean,
     onClick: () -> Unit,
     labelMax: Dp = Dp.Infinity,
-    padStart: Dp = 8.dp,
-    padEnd: Dp = 8.dp,
+    padStart: Dp = 7.dp,
+    padEnd: Dp = 7.dp,
 ) {
+    // 后段覆盖：.composer-text-button{height:28px;gap:5px;padding:0 7px;border-radius:7px;font-size:12px;line-height:18px}
     Row(
         Modifier
-            .height(Tokens.ButtonH)
-            .clip(RoundedCornerShape(Tokens.RadiusButton))
+            .height(28.dp)
+            .clip(RoundedCornerShape(7.dp))
             .background(if (expanded) Tokens.Hover else Color.Transparent)
             .clickable(onClick = onClick)
             .padding(start = padStart, end = padEnd),
@@ -682,13 +682,14 @@ private fun ComposerTextButton(
         horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         if (icon != null) {
-            WebuiIcon(icon, Tokens.Muted, 14.dp)
+            WebuiIcon(icon, Tokens.TextApp, 14.dp)
         }
         Text(
             label,
             modifier = Modifier.widthIn(max = labelMax).weight(1f, fill = false),
-            color = Tokens.Muted,
-            fontSize = Tokens.FontMeta, // 10.5
+            color = Tokens.TextApp,
+            fontSize = 12.sp,
+            lineHeight = 18.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -703,7 +704,7 @@ private fun ComposerTextButton(
 private val ComposerBg = Tokens.Surface        // .composer background:#242424
 private val MenuBg = Color(0xFF292929)         // .permission-menu / .model-menu
 private val MenuSelected = Color(0xFF353535)   // .model-option.selected
-private val SendIconTint = Color(0xFF171717)   // .send-button color
+private val SendIconTint = Color(0xFF181818)  // color: var(--app-main)   // .send-button color
 private val ComposerFocusBorder = Color(0xFF60605D) // .composer:focus-within border-color
 
 /** codex-icons.js 的 `check`（object Svg 里还没有）。 */

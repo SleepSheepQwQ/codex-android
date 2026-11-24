@@ -71,7 +71,7 @@ object Tokens {
     /* ---------- 圆角 ---------- */
 
     val RadiusUserBubble = 16.dp   // .user-message
-    val RadiusComposer = 18.dp     // .composer
+    val RadiusComposer = 22.dp     // .composer
     val RadiusCode = 9.dp          // .message-text pre
     val RadiusRow = 7.dp           // .activity-item
     val RadiusButton = 8.dp        // .utility-button / .select-button
@@ -96,7 +96,7 @@ object Tokens {
     val ButtonH = 30.dp
     val SendButton = 32.dp
     val IconButton = 32.dp
-    val ComposerMinH = 54.dp
+    val ComposerMinH = 70.dp
 
     /* ---------- --app-* 派生（color-mix 计算值） ---------- */
 
