@@ -63,8 +63,15 @@ fun ChatScreen(vm: ChatViewModel = viewModel()) {
     var threadsOpen by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
-    // activity-group 分组：连续工具块合并（必须在 composable 作用域算，不能放进 LazyListScope）
-    val rows = remember(state.blocks) { groupRows(state.blocks) }
+    // activity-group 分组 + webui 的 .turn-final-slot：
+    // 非 commentary 的 agent 消息永远排在流里所有活动之后，commentary 留在原位。
+    val rows = remember(state.blocks) {
+        val grouped = groupRows(state.blocks)
+        val finals = grouped
+            .filterIsInstance<StreamRow.One>()
+            .filter { (it.block as? Block.Agent)?.commentary == false }
+        if (finals.isEmpty()) grouped else grouped.filterNot { it in finals } + finals
+    }
 
     // 只做必要的跟随：结构变化或最后一块文本增长时贴底，scrollToItem 无动画。
     val tail = state.blocks.lastOrNull()
@@ -247,7 +254,7 @@ private fun TopBar(state: UiState, onThreads: () -> Unit, onMenu: () -> Unit) {
         ) {
             // index.html: <span id="threadTitle">New task</span><span id="threadPath"></span>
             Text(
-                state.threads.firstOrNull { it.id == state.threadId }?.title ?: "新任务",
+                state.threads.firstOrNull { it.id == state.threadId }?.title?.takeIf { it.isNotBlank() && it != "null" } ?: "新任务",
                 color = Tokens.Text,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,

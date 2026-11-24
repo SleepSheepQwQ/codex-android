@@ -93,7 +93,12 @@ sealed interface Block {
     val key: String
 
     data class User(override val key: String, val text: String) : Block
-    data class Agent(override val key: String, val text: String, val streaming: Boolean = false) : Block
+    data class Agent(
+        override val key: String,
+        val text: String,
+        val streaming: Boolean = false,
+        val commentary: Boolean = false,
+    ) : Block
     data class Think(override val key: String, val text: String, val streaming: Boolean = false) : Block
     data class Tool(
         override val key: String,
@@ -398,10 +403,26 @@ class ChatViewModel : ViewModel() {
 
             "agentMessage" -> {
                 val text = item.str("text") ?: ""
+                val commentary = item.str("phase") == "commentary"
                 if (existing is Block.Agent) {
-                    mutate(id) { (it as Block.Agent).copy(text = text.ifBlank { it.text }, streaming = !completed) }
+                    mutate(id) {
+                        (it as Block.Agent).copy(
+                            text = text.ifBlank { it.text },
+                            streaming = !completed,
+                            commentary = commentary,
+                        )
+                    }
                 } else if (existing == null) {
-                    update { it.copy(blocks = it.blocks + Block.Agent(id, text, streaming = !completed)) }
+                    update {
+                        it.copy(
+                            blocks = it.blocks + Block.Agent(
+                                key = id,
+                                text = text,
+                                streaming = !completed,
+                                commentary = commentary,
+                            )
+                        )
+                    }
                 }
             }
 
