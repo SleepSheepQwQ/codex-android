@@ -244,8 +244,9 @@ private fun TopBar(state: UiState, onThreads: () -> Unit, onMenu: () -> Unit) {
                 .weight(1f)
                 .padding(end = 8.dp)
         ) {
+            // index.html: <span id="threadTitle">New task</span><span id="threadPath"></span>
             Text(
-                "Codex",
+                state.threads.firstOrNull { it.id == state.threadId }?.title ?: "新任务",
                 color = Tokens.Text,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -253,7 +254,7 @@ private fun TopBar(state: UiState, onThreads: () -> Unit, onMenu: () -> Unit) {
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                state.status,
+                state.cwd?.substringAfterLast('/') ?: "",
                 color = Tokens.Faint,
                 fontSize = 10.sp,
                 fontFamily = FontFamily.Monospace,
@@ -280,74 +281,22 @@ private fun TopBar(state: UiState, onThreads: () -> Unit, onMenu: () -> Unit) {
 
 @Composable
 private fun EmptyState(connected: Boolean, onPick: (String) -> Unit) {
+    // webui .empty-state：只有 logo + h1，没有副标题、没有示例
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(top = 64.dp),
+            .padding(top = 96.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("Codex", color = Tokens.TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
         Text(
-            if (connected) "已连接到本机 codex" else "未连接后端",
-            color = if (connected) Tokens.TextSecondary else Tokens.Danger,
-            fontSize = 13.sp,
-            modifier = Modifier.padding(top = 6.dp),
+            "我能帮你做些什么？",
+            color = Tokens.TextStrong,
+            fontSize = 22.sp,
+            fontWeight = FontWeight.SemiBold,
         )
-        if (!connected) {
-            Text(
-                "在 Termux 里运行：\ncodex app-server --listen ws://127.0.0.1:8765",
-                color = Tokens.TextTertiary,
-                fontFamily = FontFamily.Monospace,
-                fontSize = 11.5.sp,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 12.dp, start = 24.dp, end = 24.dp),
-            )
-        }
-        Spacer(Modifier.height(28.dp))
-        listOf("看看这个项目的结构", "跑一遍测试并修掉失败", "解释最近的改动").forEach { text ->
-            Text(
-                text,
-                color = Tokens.Accent,
-                fontSize = 14.sp,
-                modifier = Modifier
-                    .clickable { onPick(text) }
-                    .padding(vertical = 8.dp),
-            )
-        }
     }
 }
 
-/** 渲染行：单个块，或连续多个工具块合并的一组（对应 webui 的 activity-group）。 */
-private sealed interface StreamRow {
-    data class One(val block: Block) : StreamRow
-    data class Tools(val key: String, val items: List<Block.Tool>) : StreamRow
-}
-
-private fun rowKey(row: StreamRow): String = when (row) {
-    is StreamRow.One -> row.block.key
-    is StreamRow.Tools -> row.key
-}
-
-private fun groupRows(blocks: List<Block>): List<StreamRow> {
-    val out = mutableListOf<StreamRow>()
-    val run = mutableListOf<Block.Tool>()
-    fun flush() {
-        if (run.isEmpty()) return
-        if (run.size == 1) {
-            out += StreamRow.One(run[0])
-        } else {
-            out += StreamRow.Tools("group-" + run.first().key, run.toList())
-        }
-        run.clear()
-    }
-    for (block in blocks) {
-        if (block is Block.Tool) run += block else { flush(); out += StreamRow.One(block) }
-    }
-    flush()
-    return out
-}
-
-/** 连续工具调用的折叠组：组头聚合文案，多于一条默认收起（与 webui 一致）。 */
 @Composable
 private fun ToolsGroup(items: List<Block.Tool>, groupKey: String) {
     // .activity-group{margin-top:11px;border-top:1px solid var(--border)}
@@ -384,7 +333,7 @@ private fun ToolsGroup(items: List<Block.Tool>, groupKey: String) {
                 modifier = Modifier.weight(1f),
             )
             Text(
-                if (open) "收起" else "${items.size} 项",
+                if (open) "▾" else "▸",
                 color = Tokens.Faint,
                 fontSize = Tokens.FontMeta,
             )
@@ -398,13 +347,17 @@ private fun ToolsGroup(items: List<Block.Tool>, groupKey: String) {
 }
 
 private fun summaryOf(items: List<Block.Tool>): String {
-    val shells = items.count { it.title == "Shell" }
-    val edits = items.count { it.title == "编辑文件" }
-    val others = items.size - shells - edits
+    // codex-surfaces.js completedActivitySummary + i18n.js 中文
+    val commands = items.count { it.title == "已运行命令" }
+    val edits = items.count { it.title == "已编辑文件" }
+    val web = items.count { it.title == "已搜索网页" }
+    val failed = items.any { it.status.lowercase() == "failed" || it.status.lowercase() == "declined" }
     val parts = buildList {
-        if (shells > 0) add("运行 $shells 条命令")
-        if (edits > 0) add("编辑 $edits 个文件")
-        if (others > 0) add("$others 个操作")
+        if (edits > 0) add(if (edits == 1) "已编辑 1 个文件" else "已编辑文件")
+        if (commands > 0) add(if (commands == 1) "已运行 1 条命令" else "已运行命令")
+        if (web > 0) add("已搜索网页")
     }
-    return if (parts.isEmpty()) "工具调用" else parts.joinToString(" · ")
+    if (parts.isEmpty() && failed) return "操作失败"
+    return if (parts.isEmpty()) "已完成" else parts.joinToString(" · ")
 }
+

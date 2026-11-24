@@ -104,9 +104,9 @@ fun AgentText(block: Block.Agent) {
 fun ThinkCard(block: Block.Think) {
     var open by remember(block.key) { mutableStateOf(false) }
     val label = if (block.streaming) {
-        "思考中…"
+        "思考中"
     } else {
-        if (block.text.isBlank()) "已思考" else "已思考 · ${block.text.length} 字"
+        "已思考"
     }
 
     Column(Modifier.fillMaxWidth()) {
@@ -454,7 +454,7 @@ private fun ActivityOutput(output: String) {
     )
 }
 
-private const val FILE_CHANGE_TITLE = "编辑文件"
+private const val FILE_CHANGE_TITLE = "已编辑文件"
 
 private fun isFailure(status: String): Boolean {
     val s = status.lowercase()

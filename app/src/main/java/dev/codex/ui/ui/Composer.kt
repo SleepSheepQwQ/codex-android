@@ -155,7 +155,7 @@ private fun ComposerField(value: String, onValueChange: (String) -> Unit) {
                 if (value.isEmpty()) {
                     // .composer textarea::placeholder{color:var(--app-text-tertiary)}
                     Text(
-                        text = "问点什么…",
+                        text = "交给 Codex 处理",
                         color = Tokens.Faint,
                         fontSize = Tokens.FontComposer,
                         lineHeight = Tokens.LineComposer,

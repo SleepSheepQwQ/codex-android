@@ -470,11 +470,11 @@ class ChatViewModel : ViewModel() {
     }
 
     private fun toolTitle(type: String, item: JsonObject): String? = when (type) {
-        "commandExecution" -> "Shell"
-        "fileChange" -> "编辑文件"
-        "mcpToolCall" -> item.str("tool") ?: "MCP 工具"
-        "webSearch" -> "网页搜索"
-        "todoList" -> "任务清单"
+        "commandExecution" -> "已运行命令"
+        "fileChange" -> "已编辑文件"
+        "mcpToolCall" -> item.str("tool") ?: "已完成"
+        "webSearch" -> "已搜索网页"
+        "todoList" -> "已完成"
         else -> null
     }
 
