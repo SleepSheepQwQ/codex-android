@@ -30,6 +30,8 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.Color
+import dev.codex.ui.ui.webui.roundFrame
 import dev.codex.ui.ui.Tokens
 import dev.codex.ui.ui.canvas.Rule
 import dev.codex.ui.ui.canvas.panel
@@ -60,6 +62,7 @@ private sealed interface MdBlock {
     data class ListItem(val ordered: Boolean, val number: Int, val text: String) : MdBlock
     data class Quote(val text: String) : MdBlock
     data object Rule : MdBlock
+    data class Table(val header: List<String>, val rows: List<List<String>>) : MdBlock
 }
 
 private val headingLine = Regex("^(#{1,6})\\s+(.*)$")
@@ -76,6 +79,7 @@ private fun MdBlock.marginTop(): Dp = when (this) {
     is MdBlock.Heading -> 20.dp       // h* { margin: 20px 0 10px }
     is MdBlock.ListItem -> 0.dp       // ul/ol { margin: 0 }
     is MdBlock.Quote -> 0.dp          // blockquote { margin: 0 0 8px }
+    is MdBlock.Table -> 14.dp         // table { margin: .7em 0 }
     MdBlock.Rule -> 28.dp             // hr { margin: 28px 0 }
 }
 
@@ -85,6 +89,7 @@ private fun MdBlock.marginBottom(): Dp = when (this) {
     is MdBlock.Heading -> 10.dp
     is MdBlock.ListItem -> 0.dp
     is MdBlock.Quote -> 8.dp
+    is MdBlock.Table -> 14.dp
     MdBlock.Rule -> 0.dp
 }
 
@@ -110,6 +115,12 @@ private fun withMargins(blocks: List<MdBlock>): List<Pair<MdBlock, Dp>> {
     }
     return out
 }
+
+
+private val tableSep = Regex("^\\|?[\\s:|-]+\\|?$")
+
+private fun splitTableRow(line: String): List<String> =
+    line.trim().trim('|').split('|').map { it.trim() }
 
 private fun parseBlocks(raw: String): List<MdBlock> {
     val out = mutableListOf<MdBlock>()
@@ -150,6 +161,20 @@ private fun parseBlocks(raw: String): List<MdBlock> {
         if (line.isBlank()) {
             flushPara()
             i++
+            continue
+        }
+
+        // GFM 表格：| a | b |  +  | --- | --- |
+        if (line.trimStart().startsWith("|") && i + 1 < lines.size && tableSep.matches(lines[i + 1].trim())) {
+            flushPara()
+            val header = splitTableRow(line)
+            val rows = mutableListOf<List<String>>()
+            i += 2
+            while (i < lines.size && lines[i].trimStart().startsWith("|")) {
+                rows += splitTableRow(lines[i])
+                i++
+            }
+            out += MdBlock.Table(header, rows)
             continue
         }
 
@@ -222,6 +247,8 @@ fun MarkdownBody(text: String) {
                 )
 
                 is MdBlock.Code -> CodeFence(block)
+
+                is MdBlock.Table -> TableBlock(block)
 
                 is MdBlock.Heading -> Text(
                     text = inline(block.text),
@@ -304,6 +331,44 @@ fun MarkdownBody(text: String) {
  *   pre code: font: 12px/20px var(--mono); color: inherit
  * webui 不在代码块上渲染语言标签（rendering.js 只写 class="language-x"），这里也不画。
  */
+
+/** .message-text table{width:100%;border-collapse:collapse;font-size:12px} th,td{padding:6px 8px;border:1px solid var(--border)} th{background:#242424} */
+@Composable
+private fun TableBlock(block: MdBlock.Table) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .roundFrame(Tokens.Border, 0.dp)
+    ) {
+        TableRow(block.header, header = true, columns = block.header.size)
+        block.rows.forEach { cells ->
+            TableRow(cells, header = false, columns = block.header.size)
+        }
+    }
+}
+
+@Composable
+private fun TableRow(cells: List<String>, header: Boolean, columns: Int) {
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+        for (c in 0 until columns) {
+            Box(
+                Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .background(if (header) Tokens.Surface else Color.Transparent)
+                    .padding(horizontal = 8.dp, vertical = 6.dp)
+            ) {
+                Text(
+                    cells.getOrNull(c) ?: "",
+                    color = Tokens.Text,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun CodeFence(block: MdBlock.Code) {
     Box(

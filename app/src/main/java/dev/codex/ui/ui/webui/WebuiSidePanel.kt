@@ -118,7 +118,7 @@ private fun SidePanelTab(label: String, count: Int = 0, active: Boolean, onClick
             overflow = TextOverflow.Ellipsis,
         )
         if (count > 0) {
-            Text("$count", color: Tokens.TextAppTertiary, fontSize = 12.sp)
+            Text("$count", color = Tokens.TextAppTertiary, fontSize = 12.sp)
         }
     }
 }
@@ -171,7 +171,7 @@ private fun UtilityEmpty(onAction: (String) -> Unit) {
             Spacer(Modifier.height(6.dp))
             Text(
                 "codex 修改文件后，这里会列出每个文件的 diff。",
-                color: Tokens.TextApp,
+                color = Tokens.TextApp,
                 fontSize = 12.sp,
                 lineHeight = 18.sp,
             )

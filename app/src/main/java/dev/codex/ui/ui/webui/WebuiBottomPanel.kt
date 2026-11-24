@@ -99,7 +99,7 @@ fun WebuiBottomPanel(
         ) {
             Text(
                 "终端未连接（App 无法在本机创建 PTY）。",
-                color: Tokens.Faint,
+                color = Tokens.Faint,
                 fontSize = 12.sp,
                 lineHeight = 16.sp,
                 fontFamily = FontFamily.Monospace,
@@ -126,6 +126,6 @@ private fun BottomAction(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         WebuiIcon(svg, Tokens.TextApp, 16.dp)
-        Text(label, color: Tokens.Text, fontSize: 13.sp)
+        Text(label, color = Tokens.Text, fontSize: 13.sp)
     }
 }
