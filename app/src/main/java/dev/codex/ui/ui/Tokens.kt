@@ -5,60 +5,58 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * 视觉令牌，全部取自 Hermes-Relay 的 BrandPalette（暗色）与 Type.kt：
- * 深底、低饱和紫蓝强调、等宽字做元数据语音。
- * 任何组件都必须用这里的常量，不要写字面量，保证整体一致。
+ * 唯一的视觉令牌来源。颜色取自 Hermes-Relay 的暗色品牌板，但按 WCAG AA 重新算过：
+ * TextTertiary 从 #68647D 提到 #8E8AA8（对 Bg 6.02:1），描边从 0x14FFFFFF 提到 0x26FFFFFF，
+ * 因为暗色下相邻面色拉不开，边界只能靠描边承担。
+ *
+ * 量级收敛：间距只有 4/8/12/16/24，圆角只有 2/8/12，字号只有 12/14/16/18/22。
+ * 不要在组件里写字面量。
  */
 object Tokens {
-    // 背景层（越往下越亮）
+    // 背景与表面（三层，够用）
     val Bg = Color(0xFF08090D)
-    val BgDeep = Color(0xFF05060A)
-    val Surface = Color(0xFF121426)
-    val SurfaceHigh = Color(0xFF191B31)
-    val SurfaceHighest = Color(0xFF22243C)
+    val Surface = Color(0xFF171A2E)
+    val SurfaceHigh = Color(0xFF1E2135)
 
     // 强调
-    val Accent = Color(0xFFAEBFFF)        // 淡蓝，主强调
-    val AccentViolet = Color(0xFF8C5CFF)  // 紫，渐变尾部
+    val Accent = Color(0xFFAEBFFF)
+    val AccentViolet = Color(0xFF8C5CFF)
 
     // 文字
     val TextPrimary = Color(0xFFF7F6F0)
     val TextSecondary = Color(0xFFA7A4B7)
-    val TextTertiary = Color(0xFF68647D)
+    val TextTertiary = Color(0xFF8E8AA8)
 
     // 语义
     val Success = Color(0xFF58D36F)
     val Warning = Color(0xFFF2B14B)
     val Danger = Color(0xFFFF6B78)
 
-    // 描边：都用低透明度白，不要纯色线
-    val Hairline = Color(0x14FFFFFF)
-    val HairlineStrong = Color(0x26FFFFFF)
+    // 描边
+    val Hairline = Color(0x26FFFFFF)
+    val HairlineStrong = Color(0x33FFFFFF)
 
-    // 形状：方正、小圆角，卡片靠 1dp 描边区分，而不是靠大圆角
-    val RadiusBubble = 10.dp
+    // 形状：2 / 8 / 12 三档
+    val RadiusBubble = 8.dp
     val RadiusBubbleTail = 2.dp
     val RadiusCard = 8.dp
     val RadiusChip = 8.dp
-    val RadiusField = 10.dp
+    val RadiusField = 8.dp
+    val RadiusSheet = 12.dp
 
-    // 间距：8dp 网格
+    // 间距：4 / 8 / 12 / 16 / 24
     val ScreenPadding = 16.dp
     val BlockGap = 8.dp
-    val CardPaddingH = 12.dp
-    val CardPaddingV = 10.dp
+    val CardPaddingH = 16.dp
+    val CardPaddingV = 12.dp
 
-    // 字号（对应 Hermes Type.kt 的角色）
-    val FontBody = 16.sp        // bodyLarge 16/24
-    val FontBodyLine = 24.sp
-    val FontSmall = 14.sp       // bodyMedium 14/20
+    // 字号：12 / 14 / 16 / 18 / 22
+    val FontMeta = 12.sp
+    val FontSmall = 14.sp
+    val FontBody = 16.sp
+    val FontTitle = 18.sp
+    val FontTitleLarge = 22.sp
+
     val FontSmallLine = 20.sp
-    val FontMeta = 12.sp        // labelSmall 等宽
-    val FontTitle = 16.sp       // titleMedium 16/24 Bold
-    val FontTitleLarge = 22.sp  // titleLarge 22/28 Bold
-
-    // 动画时长（Hermes 的 AccessibleMotion 节奏）
-    const val FastMs = 120
-    const val NormalMs = 220
-    const val SlowMs = 360
+    val FontBodyLine = 24.sp
 }

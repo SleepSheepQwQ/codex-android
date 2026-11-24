@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -52,6 +53,7 @@ fun ChatScreen(vm: ChatViewModel = viewModel()) {
     val state by vm.state.collectAsState()
     var input by remember { mutableStateOf("") }
     var settingsOpen by remember { mutableStateOf(false) }
+    var threadsOpen by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
     // 只做必要的跟随：结构变化或最后一块文本增长时贴底，scrollToItem 无动画。
@@ -69,7 +71,11 @@ fun ChatScreen(vm: ChatViewModel = viewModel()) {
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            TopBar(state, onMenu = { settingsOpen = true })
+            TopBar(
+                state = state,
+                onThreads = { threadsOpen = true },
+                onMenu = { settingsOpen = true },
+            )
 
             LazyColumn(
                 state = listState,
@@ -145,17 +151,40 @@ fun ChatScreen(vm: ChatViewModel = viewModel()) {
             },
             onClose = { settingsOpen = false },
         )
+
+        ThreadsSheet(
+            visible = threadsOpen,
+            threads = state.threads,
+            currentId = state.threadId,
+            loadingId = state.loadingThread,
+            onOpen = { id ->
+                vm.openThread(id)
+                threadsOpen = false
+            },
+            onNew = {
+                vm.newThread()
+                threadsOpen = false
+            },
+            onClose = { threadsOpen = false },
+        )
     }
 }
 
 @Composable
-private fun TopBar(state: UiState, onMenu: () -> Unit) {
+private fun TopBar(state: UiState, onThreads: () -> Unit, onMenu: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 6.dp, top = 12.dp, bottom = 6.dp),
+            .padding(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        IconButton(onClick = onThreads) {
+            Icon(
+                Icons.AutoMirrored.Filled.List,
+                contentDescription = "会话列表",
+                tint = Tokens.TextSecondary,
+            )
+        }
         Box(
             Modifier
                 .size(8.dp)

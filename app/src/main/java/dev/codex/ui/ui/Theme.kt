@@ -1,55 +1,38 @@
 package dev.codex.ui.ui
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.sp
 
-private val Dark = darkColorScheme(
-    primary = Color(0xFF7C9CFF),
-    onPrimary = Color(0xFF0B1220),
-    secondary = Color(0xFF9C7CFF),
-    background = Color(0xFF0B0D12),
-    onBackground = Color(0xFFE8EAF0),
-    surface = Color(0xFF141821),
-    onSurface = Color(0xFFE8EAF0),
-    surfaceVariant = Color(0xFF1A1F2B),
-    onSurfaceVariant = Color(0xFF9AA3B5),
-    outline = Color(0x22FFFFFF),
-    error = Color(0xFFFF5D6C),
-)
-
-private val Light = lightColorScheme(
-    primary = Color(0xFF3B63F3),
-    onPrimary = Color.White,
-    background = Color(0xFFF7F8FA),
-    onBackground = Color(0xFF14161C),
-    surface = Color.White,
-    onSurface = Color(0xFF14161C),
-    surfaceVariant = Color(0xFFEFF1F5),
-    onSurfaceVariant = Color(0xFF5A6273),
-    outline = Color(0x1A000000),
-)
-
-private val AppTypography = Typography(
-    bodyLarge = TextStyle(fontSize = 15.sp, lineHeight = 23.sp),
-    bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 21.sp),
-    bodySmall = TextStyle(fontSize = 12.5.sp, lineHeight = 18.sp),
-    labelLarge = TextStyle(fontSize = 13.5.sp, fontWeight = FontWeight.Medium),
-    titleMedium = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
+/**
+ * 只有一套方案：暗色。
+ *
+ * 曾经同时存在 Light 分支，而所有组件都按暗色令牌写死前景色，系统是浅色模式时
+ * 就变成白底白字（对比度 1.02:1）。不要再加第二套配色；要改颜色请改 Tokens。
+ */
+private val DarkScheme = darkColorScheme(
+    primary = Color(0xFFAEBFFF),
+    onPrimary = Color(0xFF08090D),
+    secondary = Color(0xFF8C5CFF),
+    onSecondary = Color(0xFF08090D),
+    background = Color(0xFF08090D),
+    onBackground = Color(0xFFF7F6F0),
+    surface = Color(0xFF171A2E),
+    onSurface = Color(0xFFF7F6F0),
+    surfaceVariant = Color(0xFF1E2135),
+    onSurfaceVariant = Color(0xFFA7A4B7),
+    outline = Color(0x33FFFFFF),
+    error = Color(0xFFFF6B78),
+    onError = Color(0xFF08090D),
 )
 
 @Composable
-fun CodexTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
+fun CodexTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = if (dark) Dark else Light,
-        typography = AppTypography,
+        colorScheme = DarkScheme,
+        typography = Typography(),
         content = content,
     )
 }

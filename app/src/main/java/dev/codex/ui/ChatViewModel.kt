@@ -26,6 +26,14 @@ data class ModelInfo(
     val defaultEffort: String?,
 )
 
+/** 一条历史会话（来自 thread/list）。 */
+data class ThreadInfo(
+    val id: String,
+    val title: String,
+    val updatedAt: Long,
+    val model: String?,
+)
+
 sealed interface Block {
     val key: String
 
@@ -62,6 +70,8 @@ data class UiState(
     val blocks: List<Block> = emptyList(),
     val error: String? = null,
     val usage: String? = null,
+    val threads: List<ThreadInfo> = emptyList(),
+    val loadingThread: String? = null,
 ) {
     val busy: Boolean get() = turnId != null
 }
@@ -117,6 +127,7 @@ class ChatViewModel : ViewModel() {
         } catch (e: Exception) {
             update { it.copy(error = "初始化失败：${e.message}") }
         }
+        runCatching { refreshThreads() }
     }
 
     private fun parseModels(result: JsonObject): List<ModelInfo> {
@@ -171,6 +182,7 @@ class ChatViewModel : ViewModel() {
             "turn/completed" -> {
                 flushDeltas()
                 update { it.copy(turnId = null, status = "空闲") }
+                viewModelScope.launch { runCatching { refreshThreads() } }
             }
 
             "thread/started" -> {
@@ -265,6 +277,9 @@ class ChatViewModel : ViewModel() {
 
     private fun addItem(item: JsonObject, completed: Boolean = false) {
         val id = item.str("id") ?: return
+        // 完成帧携带完整文本，会覆盖已累积的内容；此时必须丢弃尚未 flush 的 delta，
+        // 否则同一段尾巴会被追加第二次（截图上"…TASK-2.7.8.md 吗？"出现两遍）。
+        if (completed) deltaBuffer.remove(id)
         val type = item.str("type") ?: return
         val existing = _state.value.blocks.firstOrNull { it.key == id }
 
@@ -272,6 +287,16 @@ class ChatViewModel : ViewModel() {
             "userMessage" -> {
                 if (existing != null) return
                 val text = contentText(item)
+                // 服务端回显的 userMessage 与本地乐观气泡是同一条：复用本地块，换成服务端 id。
+                val localIndex = _state.value.blocks.indexOfFirst {
+                    it is Block.User && it.key.startsWith("local-") && it.text == text
+                }
+                if (localIndex >= 0) {
+                    val next = _state.value.blocks.toMutableList()
+                    next[localIndex] = Block.User(id, text)
+                    update { it.copy(blocks = next) }
+                    return
+                }
                 update { it.copy(blocks = it.blocks + Block.User(id, text)) }
             }
 
@@ -460,6 +485,77 @@ class ChatViewModel : ViewModel() {
                 error = null,
             )
         }
+    }
+
+    /** 拉取最近会话列表。参数与 codex-webui 一致：按最近活动排序。 */
+    private suspend fun refreshThreads() {
+        val result = client.call(
+            "thread/list",
+            buildJsonObject {
+                put("limit", 50)
+                put("sortKey", "recency_at")
+                put("sortDirection", "desc")
+            },
+            15000,
+        )
+        val data = result["data"] as? JsonArray ?: return
+        val list = data.mapNotNull { element ->
+            val o = element as? JsonObject ?: return@mapNotNull null
+            val id = o.str("id") ?: return@mapNotNull null
+            val rawTitle = o.str("name")?.takeIf { it.isNotBlank() }
+                ?: o.str("preview")?.takeIf { it.isNotBlank() }
+                ?: "(空会话)"
+            ThreadInfo(
+                id = id,
+                title = rawTitle.replace('\n', ' ').trim().take(90),
+                updatedAt = o.str("updatedAt")?.toLongOrNull() ?: 0L,
+                model = o.str("model"),
+            )
+        }.sortedByDescending { it.updatedAt }
+        update { it.copy(threads = list) }
+    }
+
+    /** 打开历史会话：与 codex-webui 一致，用 thread/read(includeTurns) 一次拿全，再 resume。 */
+    fun openThread(id: String) {
+        if (id == _state.value.threadId) return
+        viewModelScope.launch {
+            update { it.copy(loadingThread = id, error = null) }
+            try {
+                val result = client.call(
+                    "thread/read",
+                    buildJsonObject {
+                        put("threadId", id)
+                        put("includeTurns", true)
+                    },
+                    25000,
+                )
+                update {
+                    it.copy(blocks = emptyList(), threadId = id, turnId = null, usage = null)
+                }
+                val turns = result.obj("thread")?.get("turns") as? JsonArray
+                turns?.forEach { turnElement ->
+                    val turn = turnElement as? JsonObject ?: return@forEach
+                    val items = turn["items"] as? JsonArray ?: return@forEach
+                    items.forEach { itemElement ->
+                        val item = itemElement as? JsonObject ?: return@forEach
+                        addItem(item, completed = true)
+                    }
+                }
+                runCatching {
+                    client.call("thread/resume", buildJsonObject { put("threadId", id) }, 15000)
+                }
+                update { it.copy(status = "空闲") }
+                runCatching { refreshThreads() }
+            } catch (e: Exception) {
+                update { it.copy(error = "打开会话失败：${e.message}") }
+            } finally {
+                update { it.copy(loadingThread = null) }
+            }
+        }
+    }
+
+    fun refreshThreadList() {
+        viewModelScope.launch { runCatching { refreshThreads() } }
     }
 
     fun respond(requestId: Int, decision: String) {
