@@ -151,6 +151,7 @@ data class UiState(
     val loadingThread: String? = null,
     val permission: String = "default",
     val cwd: String? = null,
+    val projectless: Boolean = false,
     val sideTasks: List<SideTask> = emptyList(),
 ) {
     val busy: Boolean get() = turnId != null
@@ -169,12 +170,16 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         ?: "default"
     private val initialModel = preferences.getString("model_id", null)
     private val initialEffort = preferences.getString("effort", null)
+    private val initialProjectless = preferences.getBoolean("projectless", false)
+    private val initialCwd = preferences.getString("project_cwd", null)
     private val _state = MutableStateFlow(
         UiState(
             permission = initialPermission,
             model = initialModel,
             modelLabel = initialModel ?: "model",
             effort = initialEffort,
+            cwd = if (initialProjectless) null else initialCwd,
+            projectless = initialProjectless,
         )
     )
     val state: StateFlow<UiState> = _state.asStateFlow()
@@ -270,9 +275,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 preferences.edit().putString("active_thread_id", currentThreadId).apply()
             } else {
                 preferences.edit().remove("active_thread_id").apply()
-                // 首次启动恢复最近一次会话（与 codex-webui 一致）。
-                val latest = listedThreads.firstOrNull()
-                if (latest != null) openThread(latest.id)
+                // WebUI 在没有记住的活动线程时停留在新任务页，不自动打开最近线程。
             }
         }
     }
@@ -983,6 +986,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 status = "空闲",
                 usage = null,
                 loadingThread = null,
+                sideTasks = emptyList(),
                 error = null,
             )
         }
@@ -1046,6 +1050,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                         turnId = null,
                         usage = null,
                         cwd = threadCwd ?: it.cwd,
+                        projectless = threadCwd == null,
                     )
                 }
                 preferences.edit().putString("active_thread_id", id).apply()
@@ -1196,7 +1201,19 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     /** 设置新会话的工作目录（下一次 thread/start / turn/start 生效）。 */
     fun setCwd(path: String) {
         if (path.isBlank()) return
-        update { it.copy(cwd = path) }
+        preferences.edit()
+            .putString("project_cwd", path)
+            .putBoolean("projectless", false)
+            .apply()
+        update { it.copy(cwd = path, projectless = false) }
+    }
+
+    fun setProjectless() {
+        preferences.edit()
+            .remove("project_cwd")
+            .putBoolean("projectless", true)
+            .apply()
+        update { it.copy(cwd = null, projectless = true) }
     }
 
     fun clearError() {

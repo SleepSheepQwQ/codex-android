@@ -1,0 +1,206 @@
+package dev.codex.ui.ui.blocks
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.util.Base64
+import android.util.LruCache
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import dev.codex.ui.ui.Tokens
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.InputStream
+import java.util.concurrent.TimeUnit
+
+private const val MaxImageBytes = 20 * 1024 * 1024
+private const val MaxImageDimension = 4096
+
+private object MarkdownImageCache {
+    val bitmaps = object : LruCache<String, Bitmap>(
+        (Runtime.getRuntime().maxMemory() / 8L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+    ) {}
+}
+
+private val imageHttp = OkHttpClient.Builder()
+    .connectTimeout(15, TimeUnit.SECONDS)
+    .readTimeout(30, TimeUnit.SECONDS)
+    .build()
+
+private suspend fun loadMarkdownBitmap(
+    context: android.content.Context,
+    source: String,
+): Result<Bitmap> = withContext(Dispatchers.IO) {
+    runCatching {
+        MarkdownImageCache.bitmaps.get(source)?.let { return@runCatching it }
+        val bytes = when {
+            source.startsWith("data:image/", ignoreCase = true) -> decodeDataUri(source)
+            source.startsWith("http://", ignoreCase = true) ||
+                source.startsWith("https://", ignoreCase = true) -> downloadImage(source)
+            source.startsWith("content://", ignoreCase = true) ->
+                context.contentResolver.openInputStream(Uri.parse(source))?.use(::readLimited)
+                    ?: error("无法读取 content URI")
+            source.startsWith("file://", ignoreCase = true) ->
+                File(Uri.parse(source).path ?: error("无效 file URI")).inputStream().use(::readLimited)
+            else -> File(source).inputStream().use(::readLimited)
+        } ?: error("图片超过 20 MB")
+
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) error("不支持的图片格式")
+        var sample = 1
+        while (
+            bounds.outWidth / sample > MaxImageDimension * 2 ||
+            bounds.outHeight / sample > MaxImageDimension * 2
+        ) {
+            sample *= 2
+        }
+        val opts = BitmapFactory.Options().apply { inSampleSize = sample.coerceAtLeast(1) }
+        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+            ?: error("图片解码失败")
+        MarkdownImageCache.bitmaps.put(source, bitmap)
+        bitmap
+    }
+}
+
+private fun decodeDataUri(source: String): ByteArray? {
+    val comma = source.indexOf(',')
+    if (comma < 0) error("无效 data URI")
+    val meta = source.substring(5, comma)
+    if (!meta.contains(";base64", ignoreCase = true)) error("仅支持 base64 data URI")
+    val data = source.substring(comma + 1)
+    if (data.length > (MaxImageBytes * 4L / 3L) + 4) error("图片超过 20 MB")
+    return Base64.decode(data, Base64.DEFAULT)
+}
+
+private fun downloadImage(source: String): ByteArray? {
+    val response = imageHttp.newCall(Request.Builder().url(source).build()).execute()
+    response.use {
+        if (!it.isSuccessful) error("HTTP ${it.code}")
+        val body = it.body ?: error("空响应")
+        if (body.contentLength() > MaxImageBytes) error("图片超过 20 MB")
+        return body.byteStream().use(::readLimited)
+    }
+}
+
+private fun readLimited(input: InputStream): ByteArray? {
+    val out = ByteArrayOutputStream()
+    val buffer = ByteArray(16 * 1024)
+    var total = 0
+    while (true) {
+        val count = input.read(buffer)
+        if (count < 0) break
+        total += count
+        if (total > MaxImageBytes) return null
+        out.write(buffer, 0, count)
+    }
+    return out.toByteArray()
+}
+
+@Composable
+internal fun MarkdownImage(
+    source: String,
+    alt: String,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    var expanded by remember(source) { mutableStateOf(false) }
+    val state by produceState<Result<Bitmap>?>(initialValue = null, source) {
+        value = loadMarkdownBitmap(context, source)
+    }
+
+    when (val result = state) {
+        null -> Box(
+            modifier
+                .fillMaxWidth()
+                .heightIn(min = 72.dp)
+                .clip(RoundedCornerShape(9.dp))
+                .background(Tokens.Fog),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("图片加载中…", color = Tokens.Faint, fontSize = 12.sp)
+        }
+
+        else -> result.fold(
+            onSuccess = { bitmap ->
+                Image(
+                    bitmap = bitmap.asImageBitmap(),
+                    contentDescription = alt.ifBlank { "图片" },
+                    contentScale = ContentScale.Fit,
+                    modifier = modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 320.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(Tokens.CodeBg)
+                        .clickable { expanded = true },
+                )
+            },
+            onFailure = {
+                Column(
+                    modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(Tokens.Fog)
+                        .padding(10.dp),
+                ) {
+                    Text(alt.ifBlank { "图片无法加载" }, color = Tokens.Muted, fontSize = 12.sp)
+                    Text(source, color = Tokens.Faint, fontSize = 10.sp)
+                }
+            },
+        )
+    }
+
+    val expandedBitmap = state?.getOrNull()
+    if (expanded && expandedBitmap != null) {
+        Dialog(
+            onDismissRequest = { expanded = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(Color.Black)
+                    .clickable { expanded = false }
+                    .padding(16.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Image(
+                    bitmap = expandedBitmap.asImageBitmap(),
+                    contentDescription = alt.ifBlank { "图片" },
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+    }
+}

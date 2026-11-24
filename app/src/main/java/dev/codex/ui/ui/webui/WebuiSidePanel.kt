@@ -90,6 +90,13 @@ fun WebuiSidePanel(
                         active = tab == "side-tasks",
                     ) { tab = "side-tasks" }
                 }
+                if (tab == "browser") {
+                    SidePanelTab("浏览器", active = true) { tab = "browser" }
+                } else if (tab == "terminal") {
+                    SidePanelTab("终端", active = true) { tab = "terminal" }
+                } else if (tab == "files") {
+                    SidePanelTab("文件", active = true) { tab = "files" }
+                }
             }
             // .side-panel-tools{gap:1px}
             Row(horizontalArrangement = Arrangement.spacedBy(1.dp)) {
@@ -109,11 +116,17 @@ fun WebuiSidePanel(
             "launcher" -> Launcher(
                 sideTaskCount = sideTasks.size,
                 onShowSideTasks = { tab = "side-tasks" },
-                onOpenFiles = onOpenFiles,
+                onShowReview = { tab = "review" },
+                onShowTerminal = { tab = "terminal" },
+                onShowBrowser = { tab = "browser" },
+                onShowFiles = { tab = "files" },
                 onAction = onAction,
             )
             "side-tasks" -> SideTaskList(sideTasks, onOpenSideTask)
-            else -> UtilityEmpty(onAction)
+            "browser" -> WebuiBrowserPane()
+            "terminal" -> TerminalUnavailable()
+            "files" -> FilesUtility(onOpenFiles)
+            else -> ReviewEmpty()
         }
     }
 }
@@ -149,7 +162,10 @@ private fun SidePanelTab(label: String, count: Int = 0, active: Boolean, onClick
 private fun Launcher(
     sideTaskCount: Int,
     onShowSideTasks: () -> Unit,
-    onOpenFiles: () -> Unit,
+    onShowReview: () -> Unit,
+    onShowTerminal: () -> Unit,
+    onShowBrowser: () -> Unit,
+    onShowFiles: () -> Unit,
     onAction: (String) -> Unit,
 ) {
     Column(Modifier.fillMaxSize().padding(8.dp)) {
@@ -157,9 +173,10 @@ private fun Launcher(
             Modifier.fillMaxWidth().widthIn(max = 576.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            LauncherAction(Svg.terminal, "终端") { onAction("终端需要 Termux 侧 PTY 支持") }
-            LauncherAction(Svg.search, "浏览器") { onAction("内置浏览器需要 WebView") }
-            LauncherAction(Svg.folderOpen, "文件与变更", onOpenFiles)
+            LauncherAction(Svg.fileDiff, "审查", onShowReview)
+            LauncherAction(Svg.terminal, "终端", onShowTerminal)
+            LauncherAction(Svg.search, "浏览器", onShowBrowser)
+            LauncherAction(Svg.folderOpen, "文件", onShowFiles)
             if (sideTaskCount > 0) {
                 LauncherAction(Svg.messageSquare, "侧任务 ($sideTaskCount)", onShowSideTasks)
             }
@@ -245,9 +262,8 @@ private fun LauncherAction(svg: String, label: String, onClick: () -> Unit) {
     }
 }
 
-/** .side-panel-utility{padding:24px} + .side-panel-utility-empty */
 @Composable
-private fun UtilityEmpty(onAction: (String) -> Unit) {
+private fun ReviewEmpty() {
     Column(
         Modifier.fillMaxHeight().padding(24.dp),
         verticalArrangement = Arrangement.Top,
@@ -258,7 +274,44 @@ private fun UtilityEmpty(onAction: (String) -> Unit) {
             Text("没有可审阅的变更", color = Tokens.Text, fontSize = 14.sp)
             Spacer(Modifier.height(6.dp))
             Text(
-                "codex 修改文件后，这里会列出每个文件的 diff。",
+                "Codex 修改文件后，这里会列出每个文件的 diff。",
+                color = Tokens.TextApp,
+                fontSize = 12.sp,
+                lineHeight = 18.sp,
+            )
+        }
+    }
+}
+
+@Composable
+private fun TerminalUnavailable() {
+    Column(Modifier.fillMaxSize().padding(10.dp)) {
+        Text(
+            "终端未连接",
+            color = Tokens.Text,
+            fontSize = 12.sp,
+            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "原生 App 当前未连接 Termux PTY 服务。",
+            color = Tokens.Faint,
+            fontSize = 11.sp,
+            lineHeight = 16.sp,
+        )
+    }
+}
+
+@Composable
+private fun FilesUtility(onOpenFiles: () -> Unit) {
+    Column(Modifier.fillMaxSize().padding(24.dp)) {
+        Column(Modifier.widthIn(max = 280.dp)) {
+            WebuiIcon(Svg.folderOpen, Tokens.TextApp, 24.dp)
+            Spacer(Modifier.height(12.dp))
+            Text("文件", color = Tokens.Text, fontSize = 14.sp)
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "选择或切换本地项目文件夹。",
                 color = Tokens.TextApp,
                 fontSize = 12.sp,
                 lineHeight = 18.sp,
@@ -269,11 +322,11 @@ private fun UtilityEmpty(onAction: (String) -> Unit) {
                     .height(30.dp)
                     .roundFrame(Tokens.BorderStrong, 7.dp)
                     .background(Tokens.Fog)
-                    .clickable { onAction("刷新需要 diff 数据源") }
+                    .clickable(onClick = onOpenFiles)
                     .padding(horizontal = 11.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text("刷新", color = Tokens.Text, fontSize = 12.sp)
+                Text("选择项目文件夹", color = Tokens.Text, fontSize = 12.sp)
             }
         }
     }

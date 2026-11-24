@@ -88,6 +88,8 @@ fun WebuiApp(
     onOpenThreads: () -> Unit,
     onDecision: (Int, String) -> Boolean = { _, _ -> false },
     onFolderPicked: (String) -> Unit = {},
+    onProjectlessPicked: () -> Unit = {},
+    projectLabel: String = "Tasks",
     permission: String = "ask",
     effort: String? = null,
     usagePercent: Float? = null,
@@ -247,6 +249,8 @@ fun WebuiApp(
                     onPickModel = onPickModel,
                     onPickEffort = onPickEffort,
                     onPickPermission = onPickPermission,
+                    projectLabel = projectLabel,
+                    showProject = currentThreadId == null,
                     usagePercent = usagePercent,
                     onAdd = { filePicker.launch("*/*") },
                     onProject = { folderOpen = true },
@@ -323,6 +327,7 @@ fun WebuiApp(
                     onDeleteThread = onDeleteThread,
                     onRefresh = onOpenThreads,
                     onSettings = { settingsOpen = true },
+                    onOpenProjects = { folderOpen = true },
                     onUsage = {
                         sidebarOpen = false
                         sidePanelOpen = false
@@ -345,7 +350,18 @@ fun WebuiApp(
             visible = folderOpen,
             currentPath = folderPath,
             entries = folderEntries,
-            onPick = { picked -> onFolderPicked(picked); toastText = "工作目录：$picked"; folderOpen = false },
+            onPick = { picked ->
+                onFolderPicked(picked)
+                onNewTask()
+                toastText = "工作目录：$picked"
+                folderOpen = false
+            },
+            onPickProjectless = {
+                onProjectlessPicked()
+                onNewTask()
+                toastText = "新任务不使用项目"
+                folderOpen = false
+            },
             onClose = { folderOpen = false },
             onNavigate = { folderPath = it },
         )

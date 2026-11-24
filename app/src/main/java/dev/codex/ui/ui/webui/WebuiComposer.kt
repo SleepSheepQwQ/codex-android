@@ -21,6 +21,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,11 +40,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -99,6 +108,8 @@ fun WebuiComposer(
     onPickModel: (ModelInfo) -> Unit,
     onPickEffort: (String) -> Unit,
     onPickPermission: (String) -> Unit,
+    projectLabel: String = "Tasks",
+    showProject: Boolean = true,
     usagePercent: Float? = null,
     onAdd: () -> Unit = {},
     onProject: () -> Unit = {},
@@ -150,6 +161,10 @@ fun WebuiComposer(
         }
     }
 
+    fun handleSubmit() {
+        if (busy && input.isBlank()) onStop() else submitInput()
+    }
+
     // ---------- .composer-dock { padding:8px }（safe-area / IME 由外层负责） ----------
     Column(
         modifier = modifier
@@ -175,6 +190,18 @@ fun WebuiComposer(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = Tokens.ComposerMinH, max = 190.dp)
+                    .onPreviewKeyEvent { event ->
+                        if (
+                            event.type == KeyEventType.KeyDown &&
+                            event.key == Key.Enter &&
+                            !event.isShiftPressed
+                        ) {
+                            handleSubmit()
+                            true
+                        } else {
+                            false
+                        }
+                    }
                     .padding(start = 14.dp, end = 14.dp, top = 15.dp, bottom = 9.dp),
                 textStyle = TextStyle(
                     color = Tokens.Text,
@@ -183,6 +210,8 @@ fun WebuiComposer(
                 ),
                 cursorBrush = SolidColor(Tokens.Text),
                 interactionSource = fieldInteraction,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                keyboardActions = KeyboardActions(onSend = { handleSubmit() }),
                 singleLine = false,
                 maxLines = Int.MAX_VALUE,
                 decorationBox = { innerTextField ->
@@ -228,18 +257,20 @@ fun WebuiComposer(
                         WebuiIcon(Svg.plus, Tokens.TextApp, 16.dp)
                     }
 
-                    // .composer-text-button.composer-project-control { max-width:190; padding:0 5 }
-                    Box(Modifier.weight(1f, fill = false)) {
-                        ComposerTextButton(
-                            icon = Svg.folderOpen,
-                            label = "codex-webui",
-                            chevron = true,
-                            expanded = false,
-                            labelMax = if (compact) 76.dp else 190.dp,
-                            padStart = 5.dp,
-                            padEnd = 5.dp,
-                            onClick = onProject,
-                        )
+                    if (showProject) {
+                        // .composer-text-button.composer-project-control { max-width:190; padding:0 5 }
+                        Box(Modifier.weight(1f, fill = false)) {
+                            ComposerTextButton(
+                                icon = Svg.folderOpen,
+                                label = projectLabel,
+                                chevron = true,
+                                expanded = false,
+                                labelMax = if (compact) 76.dp else 190.dp,
+                                padStart = 5.dp,
+                                padEnd = 5.dp,
+                                onClick = onProject,
+                            )
+                        }
                     }
 
                     // .permission-picker
@@ -302,7 +333,7 @@ fun WebuiComposer(
                     SendButton(
                         busy = busy,
                         enabled = busy || input.isNotBlank(),
-                        onSend = { submitInput() },
+                        onSend = { handleSubmit() },
                         onStop = onStop,
                     )
                 }

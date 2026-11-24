@@ -1,5 +1,6 @@
 package dev.codex.ui.ui.webui
 
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,6 +21,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -29,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
@@ -70,6 +74,7 @@ fun WebuiSidebar(
     onSelectThread: (String) -> Unit,
     onDeleteThread: (String) -> Unit,
     onRefresh: () -> Unit,
+    onOpenProjects: () -> Unit = onRefresh,
     onSettings: () -> Unit = {},
     onUsage: () -> Unit = {},
     onAction: (String) -> Unit = {},
@@ -78,7 +83,20 @@ fun WebuiSidebar(
     var query by remember { mutableStateOf("") }
     var accountOpen by remember { mutableStateOf(false) }
     var helpOpen by remember { mutableStateOf(false) }
-    val expandedProjects = remember { mutableStateMapOf<String, Boolean>() }
+    var pendingDelete by remember { mutableStateOf<ThreadInfo?>(null) }
+    val context = LocalContext.current
+    val preferences = remember(context) {
+        context.getSharedPreferences("codex_ui_state", Context.MODE_PRIVATE)
+    }
+    val expandedProjects = remember {
+        mutableStateMapOf<String, Boolean>().apply {
+            preferences.all.forEach { (key, value) ->
+                if (key.startsWith("project_expanded_") && value is Boolean) {
+                    put(key.removePrefix("project_expanded_"), value)
+                }
+            }
+        }
+    }
     val currentThreadCwd = remember(threads, currentThreadId) {
         threads.firstOrNull { it.id == currentThreadId }?.cwd
     }
@@ -207,7 +225,7 @@ fun WebuiSidebar(
                         .fillMaxWidth()
                         .height(30.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .clickable { onRefresh() }
+                        .clickable(onClick = onOpenProjects)
                         .padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -232,17 +250,26 @@ fun WebuiSidebar(
                     LazyColumn(Modifier.fillMaxWidth()) {
                         // 与 renderThreads() 一致：按 cwd 分组，当前项目优先，其余按最近活动排序
                         val groups = filtered.groupBy { projectKey(it.cwd) }
-                        val ordered = groups.entries.sortedByDescending {
-                            it.value.maxOfOrNull { th -> th.updatedAt } ?: 0L
-                        }
+                        val currentKey = projectKey(currentThreadCwd)
+                        val ordered = groups.entries.sortedWith(
+                            compareByDescending<Map.Entry<String, List<ThreadInfo>>> { it.key == currentKey }
+                                .thenByDescending { it.value.maxOfOrNull { thread -> thread.updatedAt } ?: 0L }
+                        )
                         ordered.forEach { (key, list) ->
                             val active = list.any { it.id == currentThreadId }
-                            val expanded = expandedProjects[key] ?: (active || key == projectKey(currentThreadCwd))
+                            val expanded = query.isNotBlank() ||
+                                (expandedProjects[key] ?: (active || key == currentKey))
                             item(key = "proj-" + key) {
                                 ProjectRow(
-                                    name = key,
+                                    name = projectName(key),
                                     expanded = expanded,
-                                    onToggle = { expandedProjects[key] = !expanded },
+                                    onToggle = {
+                                        val next = !expanded
+                                        expandedProjects[key] = next
+                                        preferences.edit()
+                                            .putBoolean("project_expanded_$key", next)
+                                            .apply()
+                                    },
                                 )
                             }
                             if (expanded) {
@@ -251,7 +278,7 @@ fun WebuiSidebar(
                                         thread = thread,
                                         selected = thread.id == currentThreadId,
                                         onClick = { onSelectThread(thread.id) },
-                                        onDelete = { onDeleteThread(thread.id) },
+                                        onDelete = { pendingDelete = thread },
                                     )
                                 }
                             }
@@ -376,6 +403,31 @@ fun WebuiSidebar(
                 }
             }
         }
+
+        pendingDelete?.let { thread ->
+            AlertDialog(
+                onDismissRequest = { pendingDelete = null },
+                title = { Text("删除对话？") },
+                text = {
+                    Text("“${thread.title}”及其子任务将被永久删除。")
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            pendingDelete = null
+                            onDeleteThread(thread.id)
+                        }
+                    ) {
+                        Text("删除")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { pendingDelete = null }) {
+                        Text("取消")
+                    }
+                },
+            )
+        }
     }
 }
 
@@ -453,10 +505,11 @@ private fun ThreadItem(
 
 /** sidebarProjectKey(thread)：cwd 末段；无 cwd 归到 __tasks__ */
 private fun projectKey(cwd: String?): String {
-    if (cwd.isNullOrBlank()) return "__tasks__"
-    val tail = cwd.trimEnd('/').substringAfterLast('/')
-    return tail.ifBlank { cwd }
+    return cwd?.trimEnd('/')?.ifBlank { null } ?: "__tasks__"
 }
+
+private fun projectName(key: String): String =
+    if (key == "__tasks__") "任务" else key.substringAfterLast('/').ifBlank { key }
 
 /** .sidebar-project-row{height:30px;gap:8px;padding:0 8px;border-radius:10px;font-size:14px} */
 @Composable

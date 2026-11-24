@@ -127,13 +127,16 @@ fun WebuiFolderDialog(
     currentPath: String,
     entries: List<String>,
     onPick: (String) -> Unit,
+    onPickProjectless: () -> Unit = {},
     onClose: () -> Unit,
     onNavigate: (String) -> Unit = {},
 ) {
     if (!visible) return
 
     // 选中项与地址栏输入都以 currentPath 归零：换目录后不保留旧选择。
-    var selected by remember(currentPath) { mutableStateOf<String?>(null) }
+    var selected by remember(currentPath) {
+        mutableStateOf(currentPath.trimEnd('/').ifBlank { "/" })
+    }
     var pathText by remember(currentPath) { mutableStateOf(currentPath) }
 
     Dialog(
@@ -194,6 +197,12 @@ fun WebuiFolderDialog(
                         }
                         DialogIconButton(Svg.x, onClick = onClose)
                     }
+
+                    FolderItemRow(
+                        label = "不使用项目（Tasks）",
+                        selected = false,
+                        onClick = onPickProjectless,
+                    )
 
                     // ---------- .folder-path-row {gap:6px; padding:10px 12px; border-bottom:1px solid var(--border)} ----------
                     Row(
@@ -462,11 +471,21 @@ fun WebuiSettingsDialog(
     modelLabel: String,
     effortLabel: String,
     permissionLabel: String,
+    projectValue: String = "Tasks",
+    autoReviewEnabled: Boolean = true,
+    fullAccessEnabled: Boolean = true,
+    taskNotifyEnabled: Boolean = true,
+    language: String = "system",
+    onAutoReviewChanged: (Boolean) -> Unit = {},
+    onFullAccessChanged: (Boolean) -> Unit = {},
+    onTaskNotifyChanged: (Boolean) -> Unit = {},
+    onLanguageChanged: (String) -> Unit = {},
     onClose: () -> Unit,
 ) {
     if (!visible) return
 
     var page by remember { mutableStateOf("general-settings") }
+    var mobilePageOpen by remember { mutableStateOf(false) }
 
     Dialog(
         onDismissRequest = onClose,
@@ -483,28 +502,66 @@ fun WebuiSettingsDialog(
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val showNav = maxWidth >= 480.dp
 
-            Row(
-                Modifier
-                    .fillMaxSize()
-                    .background(SettingsBg),
-            ) {
+            Box(Modifier.fillMaxSize().background(SettingsBg)) {
                 if (showNav) {
+                    Row(Modifier.fillMaxSize()) {
+                        SettingsNav(
+                            modifier = Modifier.width(232.dp).fillMaxHeight(),
+                            active = page,
+                            onActive = { page = it },
+                            onClose = onClose,
+                        )
+                        SettingsContent(
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                            page = page,
+                            showBack = false,
+                            modelLabel = modelLabel,
+                            effortLabel = effortLabel,
+                            permissionLabel = permissionLabel,
+                            projectValue = projectValue,
+                            autoReviewEnabled = autoReviewEnabled,
+                            fullAccessEnabled = fullAccessEnabled,
+                            taskNotifyEnabled = taskNotifyEnabled,
+                            language = language,
+                            onAutoReviewChanged = onAutoReviewChanged,
+                            onFullAccessChanged = onFullAccessChanged,
+                            onTaskNotifyChanged = onTaskNotifyChanged,
+                            onLanguageChanged = onLanguageChanged,
+                            onBack = {},
+                            onClose = onClose,
+                        )
+                    }
+                } else if (mobilePageOpen) {
+                    SettingsContent(
+                        modifier = Modifier.fillMaxSize(),
+                        page = page,
+                        showBack = true,
+                        modelLabel = modelLabel,
+                        effortLabel = effortLabel,
+                        permissionLabel = permissionLabel,
+                        projectValue = projectValue,
+                        autoReviewEnabled = autoReviewEnabled,
+                        fullAccessEnabled = fullAccessEnabled,
+                        taskNotifyEnabled = taskNotifyEnabled,
+                        language = language,
+                        onAutoReviewChanged = onAutoReviewChanged,
+                        onFullAccessChanged = onFullAccessChanged,
+                        onTaskNotifyChanged = onTaskNotifyChanged,
+                        onLanguageChanged = onLanguageChanged,
+                        onBack = { mobilePageOpen = false },
+                        onClose = onClose,
+                    )
+                } else {
                     SettingsNav(
-                        modifier = Modifier.width(232.dp).fillMaxHeight(),
+                        modifier = Modifier.fillMaxSize(),
                         active = page,
-                        onActive = { page = it },
+                        onActive = {
+                            page = it
+                            mobilePageOpen = true
+                        },
                         onClose = onClose,
                     )
                 }
-                SettingsContent(
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
-                    page = page,
-                    showBack = !showNav,
-                    modelLabel = modelLabel,
-                    effortLabel = effortLabel,
-                    permissionLabel = permissionLabel,
-                    onClose = onClose,
-                )
             }
         }
     }
@@ -518,6 +575,14 @@ private fun SettingsNav(
     onActive: (String) -> Unit,
     onClose: () -> Unit,
 ) {
+    var searchQuery by remember { mutableStateOf("") }
+    val filteredGroups = SettingsNavGroups.mapNotNull { (title, items) ->
+        val filtered = items.filter {
+            searchQuery.isBlank() || it.label.contains(searchQuery, ignoreCase = true)
+        }
+        if (filtered.isEmpty()) null else title to filtered
+    }
+
     Column(
         modifier
             .background(Tokens.Sidebar)
@@ -550,7 +615,42 @@ private fun SettingsNav(
             )
             Spacer(Modifier.height(10.dp))
 
-            SettingsNavGroups.forEach { (title, items) ->
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .height(38.dp)
+                    .roundFrame(Tokens.BorderStrong, 10.dp)
+                    .padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+            ) {
+                WebuiIcon(Svg.search, Tokens.Faint, 14.dp)
+                BasicTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    modifier = Modifier.weight(1f),
+                    singleLine = true,
+                    textStyle = TextStyle(color = Tokens.Text, fontSize = 12.sp),
+                    cursorBrush = SolidColor(Tokens.Text),
+                    decorationBox = { inner ->
+                        if (searchQuery.isEmpty()) {
+                            Text("搜索设置", color = Tokens.Faint, fontSize = 12.sp)
+                        }
+                        inner()
+                    },
+                )
+                if (searchQuery.isNotEmpty()) {
+                    Box(
+                        Modifier.size(24.dp).clickable { searchQuery = "" },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        WebuiIcon(Svg.x, Tokens.Faint, 13.dp)
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+
+            filteredGroups.forEach { (title, items) ->
                 // .settings-nav-group {gap:2px; margin-bottom:14px}
                 Column(
                     Modifier.fillMaxWidth().padding(bottom = 14.dp),
@@ -575,6 +675,15 @@ private fun SettingsNav(
                         )
                     }
                 }
+            }
+            if (filteredGroups.isEmpty()) {
+                Text(
+                    "没有匹配的设置",
+                    color = Tokens.Faint,
+                    fontSize = 12.sp,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                    textAlign = TextAlign.Center,
+                )
             }
         }
     }
@@ -622,6 +731,16 @@ private fun SettingsContent(
     modelLabel: String,
     effortLabel: String,
     permissionLabel: String,
+    projectValue: String,
+    autoReviewEnabled: Boolean,
+    fullAccessEnabled: Boolean,
+    taskNotifyEnabled: Boolean,
+    language: String,
+    onAutoReviewChanged: (Boolean) -> Unit,
+    onFullAccessChanged: (Boolean) -> Unit,
+    onTaskNotifyChanged: (Boolean) -> Unit,
+    onLanguageChanged: (String) -> Unit,
+    onBack: () -> Unit,
     onClose: () -> Unit,
 ) {
     BoxWithConstraints(modifier, contentAlignment = Alignment.TopCenter) {
@@ -647,7 +766,7 @@ private fun SettingsContent(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (showBack) {
-                    DialogIconButton(Glyph.chevronLeft, onClick = onClose)
+                    DialogIconButton(Glyph.chevronLeft, onClick = onBack)
                     Spacer(Modifier.width(8.dp))
                 }
                 // .settings-page-heading h1 {font-size:22px; line-height:28px; font-weight:500}
@@ -678,17 +797,55 @@ private fun SettingsContent(
                     ShortcutRow("切换终端", "⌘J")
                 }
                 "general-settings" -> {
-                    // .settings-section-title {padding:2px 0 8px; font-size:11px; font-weight:600; letter-spacing:.04em}
                     SettingsSectionTitle("权限")
+                    SettingsToggleRow(
+                        label = "代我审批",
+                        description = "在 Composer 中显示“代我审批”",
+                        checked = autoReviewEnabled,
+                        onCheckedChange = onAutoReviewChanged,
+                    )
+                    SettingsToggleRow(
+                        label = "完全访问权限",
+                        description = "在 Composer 中显示完全访问",
+                        checked = fullAccessEnabled,
+                        onCheckedChange = onFullAccessChanged,
+                    )
+                    SettingsValueRow("当前审批模式", permissionLabel)
+                    SettingsValueRow("当前项目", projectValue)
+                    SettingsSectionTitle("通知", spaced = true)
+                    SettingsToggleRow(
+                        label = "任务通知",
+                        description = "任务完成时发送系统通知",
+                        checked = taskNotifyEnabled,
+                        onCheckedChange = onTaskNotifyChanged,
+                    )
+                    SettingsSectionTitle("外观", spaced = true)
+                    SettingsChoiceRow(
+                        label = "语言",
+                        description = "界面语言",
+                        value = languageLabel(language),
+                        onClick = {
+                            val values = listOf("system", "zh-CN", "en")
+                            val next = values[(values.indexOf(language).coerceAtLeast(0) + 1) % values.size]
+                            onLanguageChanged(next)
+                        },
+                    )
+                }
+                "agent" -> {
                     SettingsValueRow("模型", modelLabel)
                     SettingsValueRow("思考强度", effortLabel)
                     SettingsValueRow("审批", permissionLabel)
-                    SettingsSectionTitle("通知", spaced = true)
-                    SettingsSectionTitle("外观", spaced = true)
+                    SettingsValueRow("Web 搜索", "自动")
+                }
+                "appearance" -> {
+                    SettingsValueRow("主题", "跟随系统")
+                    SettingsValueRow("语言", languageLabel(language))
+                    SettingsValueRow("界面缩放", "默认")
                 }
                 else -> {
-                    SettingsSectionTitle("此页尚未实现")
-                    SettingsValueRow("页面", page)
+                    settingsReadonlyRows(page).forEach { (label, value) ->
+                        SettingsValueRow(label, value)
+                    }
                 }
             }
         }
@@ -756,6 +913,74 @@ private fun SettingsValueRow(
                 modifier = Modifier.widthIn(max = valueMax),
             )
         }
+    }
+}
+
+@Composable
+private fun SettingsToggleRow(
+    label: String,
+    description: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 58.dp)
+            .clickable { onCheckedChange(!checked) }
+            .padding(vertical = 10.dp)
+            .ruleBottom(Tokens.BorderStrong),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(label, color = Tokens.Text, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            Text(description, color = Tokens.Faint, fontSize = 10.5.sp, lineHeight = 15.sp)
+        }
+        Box(
+            Modifier
+                .width(34.dp)
+                .height(20.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .background(if (checked) Tokens.SendButtonBg else Tokens.Fog)
+                .then(if (checked) Modifier else Modifier.roundFrame(Tokens.BorderStrong, 999.dp))
+                .padding(2.dp),
+            contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart,
+        ) {
+            Box(
+                Modifier
+                    .size(16.dp)
+                    .background(
+                        if (checked) PrimaryButtonFg else Tokens.Muted,
+                        RoundedCornerShape(999.dp),
+                    )
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsChoiceRow(
+    label: String,
+    description: String,
+    value: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 58.dp)
+            .clickable(onClick = onClick)
+            .padding(vertical = 10.dp)
+            .ruleBottom(Tokens.BorderStrong),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(label, color = Tokens.Text, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            Text(description, color = Tokens.Faint, fontSize = 10.5.sp)
+        }
+        Text(value, color = Tokens.TextApp, fontSize = 12.sp)
     }
 }
 
@@ -832,12 +1057,47 @@ private fun parentPath(path: String): String {
 /** i18n.js 的设置页标题 */
 private fun settingsPageTitle(page: String): String = when (page) {
     "general-settings" -> "通用"
+    "appearance" -> "外观"
+    "agent" -> "配置"
     "profile" -> "个人资料"
     "keyboard-shortcuts" -> "键盘快捷键"
     "usage" -> "用量"
     "notifications" -> "通知"
-    "appearance" -> "外观"
+    "plugins-settings" -> "插件"
+    "skills-settings" -> "技能"
+    "browser-use" -> "浏览器"
+    "computer-use" -> "电脑操作"
+    "connections" -> "连接"
+    "cloud-settings" -> "云端偏好设置"
+    "cloud-environments" -> "云端环境"
+    "code-review" -> "代码审阅"
+    "git-settings" -> "Git"
+    "hooks-settings" -> "钩子"
+    "worktrees" -> "工作树"
+    "data-controls" -> "已归档的对话"
     else -> "设置"
+}
+
+private fun languageLabel(language: String): String = when (language) {
+    "zh-CN" -> "简体中文"
+    "en" -> "English"
+    else -> "跟随系统"
+}
+
+private fun settingsReadonlyRows(page: String): List<Pair<String, String>> = when (page) {
+    "plugins-settings" -> listOf("已安装插件" to "无", "插件来源" to "未配置")
+    "skills-settings" -> listOf("已安装技能" to "未配置")
+    "browser-use" -> listOf("浏览器访问" to "未配置", "网络访问" to "继承权限设置")
+    "computer-use" -> listOf("电脑操作" to "未配置")
+    "connections" -> listOf("已连接服务" to "无")
+    "cloud-settings" -> listOf("Diff 视图" to "统一", "分支格式" to "默认")
+    "cloud-environments" -> listOf("云端环境" to "无")
+    "code-review" -> listOf("审阅说明" to "未配置")
+    "git-settings" -> listOf("Git 集成" to "系统默认")
+    "hooks-settings" -> listOf("已配置 Hook" to "无")
+    "worktrees" -> listOf("Worktree 行为" to "默认")
+    "data-controls" -> listOf("已归档对话" to "无")
+    else -> listOf("页面" to page)
 }
 
 /** .shortcut-row{height:42px;display:flex;justify-content:space-between;border-bottom:1px solid border-default;12px} */

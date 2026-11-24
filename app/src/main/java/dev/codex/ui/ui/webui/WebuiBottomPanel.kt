@@ -15,6 +15,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,6 +48,14 @@ fun WebuiBottomPanel(
     onOpenFiles: () -> Unit = {},
     onAction: (String) -> Unit,
 ) {
+    var view by remember { mutableStateOf("launcher") }
+    val tabLabel = when (view) {
+        "terminal" -> "终端"
+        "browser" -> "浏览器"
+        "files" -> "文件"
+        else -> "新标签页"
+    }
+
     Column(
         Modifier
             .fillMaxWidth()
@@ -65,10 +77,11 @@ fun WebuiBottomPanel(
                     .height(34.dp)
                     .clip(RoundedCornerShape(7.dp))
                     .background(Tokens.Hover)
+                    .clickable { view = "launcher" }
                     .padding(horizontal = 9.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text("新标签页", color = Tokens.Text, fontSize = 12.sp)
+                Text(tabLabel, color = Tokens.Text, fontSize = 12.sp)
             }
             Box(Modifier.weight(1f))
             Box(
@@ -77,36 +90,62 @@ fun WebuiBottomPanel(
             ) { WebuiIcon(Svg.x, Tokens.Muted, 14.dp) }
         }
 
-        // .bottom-panel-launcher（3 列）
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .height(52.dp)
-                .padding(horizontal = 12.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            BottomAction(Svg.terminal, "终端", Modifier.weight(1f)) { onAction("终端需要 Termux 侧 PTY 支持") }
-            BottomAction(Svg.search, "浏览器", Modifier.weight(1f)) { onAction("内置浏览器需要 WebView") }
-            BottomAction(Svg.folderOpen, "文件", Modifier.weight(1f), onOpenFiles)
+        when (view) {
+            "launcher" -> Row(
+                Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BottomAction(Svg.terminal, "终端", Modifier.weight(1f)) { view = "terminal" }
+                BottomAction(Svg.search, "浏览器", Modifier.weight(1f)) { view = "browser" }
+                BottomAction(Svg.folderOpen, "文件", Modifier.weight(1f)) { view = "files" }
+            }
+            "browser" -> WebuiBrowserPane(Modifier.weight(1f))
+            "terminal" -> BottomTerminal(Modifier.weight(1f))
+            "files" -> BottomFiles(Modifier.weight(1f), onOpenFiles)
         }
+    }
+}
 
-        // .terminal-host{min-height:0;flex:1;padding:8px 10px;font:12px/1.35 mono}
-        Column(
+@Composable
+private fun BottomTerminal(modifier: Modifier) {
+    Column(modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)) {
+        Text(
+            "终端未连接（App 无法在本机创建 PTY）。",
+            color = Tokens.Faint,
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
+            fontFamily = FontFamily.Monospace,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun BottomFiles(modifier: Modifier, onOpenFiles: () -> Unit) {
+    Column(modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)) {
+        Text("文件", color = Tokens.Text, fontSize = 13.sp)
+        Text(
+            "选择或切换项目文件夹。",
+            color = Tokens.Faint,
+            fontSize = 11.sp,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+        Box(
             Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 8.dp)
+                .padding(top = 8.dp)
+                .height(30.dp)
+                .roundFrame(Tokens.BorderStrong, 7.dp)
+                .background(Tokens.Fog)
+                .clickable(onClick = onOpenFiles)
+                .padding(horizontal = 11.dp),
+            contentAlignment = Alignment.Center,
         ) {
-            Text(
-                "终端未连接（App 无法在本机创建 PTY）。",
-                color = Tokens.Faint,
-                fontSize = 12.sp,
-                lineHeight = 16.sp,
-                fontFamily = FontFamily.Monospace,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Text("选择项目文件夹", color = Tokens.Text, fontSize = 12.sp)
         }
     }
 }

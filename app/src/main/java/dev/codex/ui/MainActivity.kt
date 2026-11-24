@@ -61,6 +61,12 @@ class MainActivity : ComponentActivity() {
                         onOpenThreads = { vm.refreshThreadList() },
                         onDecision = { id, decision -> vm.respond(id, decision) },
                         onFolderPicked = { vm.setCwd(it) },
+                        onProjectlessPicked = { vm.setProjectless() },
+                        projectLabel = if (state.projectless) {
+                            "Tasks"
+                        } else {
+                            state.cwd?.trimEnd('/')?.substringAfterLast('/')?.ifBlank { null } ?: "Tasks"
+                        },
                         permission = state.permission,
                         effort = state.effort,
                         usagePercent = state.usagePercent,

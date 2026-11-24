@@ -48,7 +48,7 @@ import dev.codex.ui.ui.canvas.panel
  *   块级：code fence / heading(1-6) / ul / ol / blockquote / hr / paragraph
  *   行内：code / strong / em / del / link
  *
- * 不支持的（表格、图片、KaTeX）降级为纯文本，与 marked 的 tag 白名单一致。
+ * 图片按 WebUI 的 standalone image block 渲染；KaTeX 仍降级为纯文本。
  *
  * 垂直间距全部照抄 style.css 的 margin（px → dp 1:1），并按 CSS 的
  * margin collapsing 折叠相邻块（取两者较大值）：
@@ -67,6 +67,7 @@ private sealed interface MdBlock {
     data class Quote(val text: String) : MdBlock
     data object Rule : MdBlock
     data class Table(val header: List<String>, val rows: List<List<String>>) : MdBlock
+    data class Image(val alt: String, val source: String) : MdBlock
 }
 
 private val headingLine = Regex("^(#{1,6})\\s+(.*)$")
@@ -74,6 +75,7 @@ private val ulLine = Regex("^(\\s*)[-*+]\\s+(.*)$")
 private val olLine = Regex("^(\\s*)(\\d+)[.)]\\s+(.*)$")
 private val hrLine = Regex("^\\s{0,3}([-*_])\\1{2,}\\s*$")
 private val quoteLine = Regex("^\\s*>\\s?(.*)$")
+private val imageToken = Regex("""!\[([^\]]*)]\(([^)\s]+)(?:\s+"[^"]*")?\)""")
 
 /* ---------- CSS margin 表（px → dp，1:1） ---------- */
 
@@ -84,6 +86,7 @@ private fun MdBlock.marginTop(): Dp = when (this) {
     is MdBlock.ListItem -> 0.dp       // ul/ol { margin: 0 }
     is MdBlock.Quote -> 0.dp          // blockquote { margin: 0 0 8px }
     is MdBlock.Table -> 14.dp         // table { margin: .7em 0 }
+    is MdBlock.Image -> 14.dp
     MdBlock.Rule -> 28.dp             // hr { margin: 28px 0 }
 }
 
@@ -94,6 +97,7 @@ private fun MdBlock.marginBottom(): Dp = when (this) {
     is MdBlock.ListItem -> 0.dp
     is MdBlock.Quote -> 8.dp
     is MdBlock.Table -> 14.dp
+    is MdBlock.Image -> 14.dp
     MdBlock.Rule -> 0.dp
 }
 
@@ -164,6 +168,25 @@ private fun parseBlocks(raw: String): List<MdBlock> {
 
         if (line.isBlank()) {
             flushPara()
+            i++
+            continue
+        }
+
+        val images = imageToken.findAll(line).toList()
+        if (images.isNotEmpty()) {
+            flushPara()
+            var cursor = 0
+            images.forEach { match ->
+                val before = line.substring(cursor, match.range.first).trim()
+                if (before.isNotEmpty()) out += MdBlock.Paragraph(before)
+                out += MdBlock.Image(
+                    alt = match.groupValues[1],
+                    source = match.groupValues[2],
+                )
+                cursor = match.range.last + 1
+            }
+            val after = line.substring(cursor).trim()
+            if (after.isNotEmpty()) para.append(after)
             i++
             continue
         }
@@ -253,6 +276,8 @@ fun MarkdownBody(text: String) {
                 is MdBlock.Code -> CodeFence(block)
 
                 is MdBlock.Table -> TableBlock(block)
+
+                is MdBlock.Image -> MarkdownImage(block.source, block.alt)
 
                 is MdBlock.Heading -> Text(
                     text = inline(block.text),
