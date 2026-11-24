@@ -76,7 +76,7 @@ fun UserBubble(block: Block.User) {
             lineHeight = Tokens.LineBody,
             modifier = Modifier
                 .widthIn(max = 340.dp)
-                .border(Tokens.Hairline, Tokens.LineStrong)
+                .border(Tokens.Stroke, Tokens.LineStrong)
                 .background(Tokens.Surface)
                 .padding(horizontal = Tokens.CardPaddingH, vertical = Tokens.CardPaddingV),
         )
