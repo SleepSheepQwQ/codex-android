@@ -1,9 +1,11 @@
 package dev.codex.ui.ui.webui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -18,8 +20,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -37,9 +41,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.codex.ui.Block
+import dev.codex.ui.codex.int
+import dev.codex.ui.codex.obj
+import dev.codex.ui.codex.str
 import dev.codex.ui.ui.Tokens
 import dev.codex.ui.ui.blocks.MarkdownBody
 import dev.codex.ui.ui.canvas.divider
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * 1:1 复刻 app.js 的 turn 结构（native timeline）：
@@ -199,18 +209,22 @@ private fun TurnView(turn: TurnGroups) {
 /** .user-message{max-width:90%;padding:8px 12px;border:0;border-radius:16px;background:color-mix(text 5%)} */
 @Composable
 private fun UserMessage(block: Block.User) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-        Text(
-            block.text,
-            color = Tokens.Text,
-            fontSize = 13.sp,
-            lineHeight = 21.sp,
-            modifier = Modifier
-                .widthIn(max = 320.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(Tokens.UserBubbleBg)
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-        )
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // .user-message{max-width:90%;padding:8px 12px;border:0;border-radius:16px}
+        val maxW = maxWidth * 0.9f
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            Text(
+                block.text,
+                color = Tokens.Text,
+                fontSize = 13.sp,
+                lineHeight = 21.sp,
+                modifier = Modifier
+                    .widthIn(max = maxW)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Tokens.UserBubbleBg)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+            )
+        }
     }
 }
 
@@ -226,12 +240,32 @@ private fun FinalMessage(block: Block.Agent) {
     MarkdownBody(block.text)
 }
 
-/** .activity-item{grid-template-columns:16px minmax(0,1fr) 18px;min-height:20px;column-gap:4px;padding:0} */
+/* ---------------------------------------------------------------------------
+ * activity 行
+ * ------------------------------------------------------------------------- */
+
+private const val TITLE_COMMAND = "已运行命令"
+private const val TITLE_FILE_EDIT = "已编辑文件"
+private const val TITLE_WEB_SEARCH = "已搜索网页"
+
+/** summarizeActivity() 的 failed 集合：failed/declined/errored/interrupted/cancelled/canceled */
+private val FailedStatuses = setOf("failed", "declined", "errored", "interrupted", "cancelled", "canceled")
+
+/** .activity-motion 的图标按 title 选（codex-icons 里已有的 SVG）。 */
+private fun activityIcon(title: String): String = when (title) {
+    TITLE_FILE_EDIT -> Svg.fileDiff
+    TITLE_WEB_SEARCH -> Svg.search
+    TITLE_COMMAND -> Svg.terminal
+    else -> Svg.wrench
+}
+
+/** .activity-item{grid-template-columns:16px minmax(0,1fr);min-height:20px;column-gap:4px;padding:0} */
 @Composable
 private fun ReasoningRow(block: Block.Think) {
     ActivityLine(
         dot = "•",
         tint = if (block.streaming) Tokens.Muted else Tokens.Success,
+        icon = null,
         name = if (block.streaming) "思考中" else "已思考",
         detail = "",
         result = if (block.streaming) "" else "✓",
@@ -241,29 +275,47 @@ private fun ReasoningRow(block: Block.Think) {
 
 @Composable
 private fun ToolRow(block: Block.Tool) {
-    val failed = block.status.lowercase() in setOf("failed", "declined")
-    ActivityLine(
-        dot = "•",
-        tint = if (failed) Tokens.Danger else Tokens.Success,
-        name = block.title,
-        detail = block.detail,
-        result = if (failed) "×" else "✓",
-        failed = failed,
-    )
+    if (block.title == TITLE_FILE_EDIT) FileChangeCard(block) else ActivityToolRow(block)
+}
+
+@Composable
+private fun ActivityToolRow(block: Block.Tool) {
+    val failed = block.status.lowercase() in FailedStatuses
+    val output = block.output?.trim().orEmpty()
+    // .activity-item.command-activity 点开才显示 .activity-output.command-shell-wrap
+    val expandable = block.title == TITLE_COMMAND && output.isNotEmpty()
+    var open by remember(block.key) { mutableStateOf(false) }
+
+    Column(Modifier.fillMaxWidth()) {
+        ActivityLine(
+            dot = "•",
+            tint = if (failed) Tokens.Danger else Tokens.Success,
+            icon = activityIcon(block.title),
+            name = block.title,
+            detail = block.detail,
+            result = if (failed) "×" else "✓",
+            failed = failed,
+            onClick = if (expandable) ({ open = !open }) else null,
+        )
+        if (expandable && open) CommandShell(block.detail, output, failed)
+    }
 }
 
 @Composable
 private fun ActivityLine(
     dot: String,
     tint: Color,
+    icon: String?,
     name: String,
     detail: String,
     result: String,
     failed: Boolean,
+    onClick: (() -> Unit)? = null,
 ) {
     Row(
         Modifier
             .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
             .padding(top = 4.dp)
             .heightIn(min = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -272,6 +324,13 @@ private fun ActivityLine(
             Text(dot, color = tint, fontSize = 10.sp, lineHeight = 20.sp, fontFamily = FontFamily.Monospace)
         }
         Spacer(Modifier.width(4.dp))
+        // .activity-motion{width:20px;height:20px;display:grid;place-items:center;flex:0 0 20px}
+        if (icon != null) {
+            Box(Modifier.width(20.dp).height(20.dp), contentAlignment = Alignment.Center) {
+                WebuiIcon(icon, tint = tint, sizeDp = 16.dp)
+            }
+            Spacer(Modifier.width(4.dp))
+        }
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 name,
@@ -304,6 +363,426 @@ private fun ActivityLine(
                     fontSize = 12.sp,
                 )
             }
+        }
+    }
+}
+
+/* ---------------------------------------------------------------------------
+ * .activity-output.command-shell-wrap + .command-shell
+ * ------------------------------------------------------------------------- */
+
+/** .command-shell{border:1px solid color-mix(text 12%);border-radius:8px;background:color-mix(text 6%,main)} */
+@Composable
+private fun CommandShell(command: String, output: String, failed: Boolean) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            // .activity-output.command-shell-wrap{margin:4px 0 6px 22px}
+            .padding(start = 22.dp, top = 4.dp, bottom = 6.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(ShellBg)
+            .border(1.dp, ShellBorder, RoundedCornerShape(8.dp)),
+    ) {
+        // .command-shell-command{padding:8px 32px 0 8px;font:12px/18px mono} code{-webkit-line-clamp:2}
+        Row(Modifier.fillMaxWidth().padding(start = 8.dp, top = 8.dp, end = 32.dp)) {
+            Text(
+                "$",
+                color = Tokens.Faint,
+                fontSize = 12.sp,
+                lineHeight = 18.sp,
+                fontFamily = FontFamily.Monospace,
+            )
+            Spacer(Modifier.width(6.dp)) // margin-right:1ch
+            Text(
+                command,
+                color = Tokens.Faint,
+                fontSize = 12.sp,
+                lineHeight = 18.sp,
+                fontFamily = FontFamily.Monospace,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        // .command-shell-output{max-height:144px;overflow:auto} pre{padding:8px;font:600 12px/18px mono}
+        Box(Modifier.fillMaxWidth().heightIn(max = 144.dp).verticalScroll(rememberScrollState())) {
+            Text(
+                output,
+                color = Tokens.Text,
+                fontSize = 12.sp,
+                lineHeight = 18.sp,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(8.dp),
+            )
+        }
+        // .command-shell-footer{min-height:7px;justify-content:flex-end;padding:2px 10px 4px;font-size:13px}
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(start = 10.dp, end = 10.dp, top = 2.dp, bottom = 4.dp),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                if (failed) "失败" else "成功",
+                color = Tokens.Faint,
+                fontSize = 13.sp,
+                lineHeight = 20.sp,
+            )
+        }
+    }
+}
+
+/* ---------------------------------------------------------------------------
+ * .file-change-card（fileChange item 折叠成一张卡）
+ * ------------------------------------------------------------------------- */
+
+private val FileHeadBg = Color(0xFF202020)
+
+/** .file-change-card{margin-top:11px;border:1px solid var(--border);border-radius:9px} */
+@Composable
+private fun FileChangeCard(block: Block.Tool) {
+    val stats = diffStats(block.output)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = 11.dp)
+            .clip(RoundedCornerShape(9.dp))
+            .border(1.dp, Tokens.Border, RoundedCornerShape(9.dp)),
+    ) {
+        // .file-change-head{height:34px;gap:8px;padding:0 10px;background:#202020;font:10.5px mono}
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .height(34.dp)
+                .background(FileHeadBg)
+                .padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                block.title,
+                color = Tokens.Faint,
+                fontSize = 10.5.sp,
+                lineHeight = 20.sp,
+                fontFamily = FontFamily.Monospace,
+                maxLines = 1,
+            )
+            if (block.detail.isNotBlank()) {
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    block.detail,
+                    color = Tokens.Text,
+                    fontSize = 10.5.sp,
+                    lineHeight = 20.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+            } else {
+                Spacer(Modifier.weight(1f))
+            }
+            if (stats != null) {
+                Text(
+                    "+${stats.first}",
+                    color = Tokens.Success,
+                    fontSize = 10.5.sp,
+                    lineHeight = 20.sp,
+                    fontFamily = FontFamily.Monospace,
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    "−${stats.second}",
+                    color = Tokens.Danger,
+                    fontSize = 10.5.sp,
+                    lineHeight = 20.sp,
+                    fontFamily = FontFamily.Monospace,
+                )
+            }
+        }
+    }
+}
+
+/** 从 block.output 里读 `+N -M`；读不到就不显示统计。 */
+private fun diffStats(output: String?): Pair<Int, Int>? {
+    if (output.isNullOrBlank()) return null
+    val m = Regex("""\+(\d+)\s*[-−](\d+)""").find(output) ?: return null
+    val add = m.groupValues[1].toIntOrNull() ?: return null
+    val del = m.groupValues[2].toIntOrNull() ?: return null
+    return add to del
+}
+
+/* ---------------------------------------------------------------------------
+ * .approval-card
+ * ------------------------------------------------------------------------- */
+
+private val ApprovalCommandFg = Color(0xFFD5D5D0)
+private val ApprovalPrimaryFg = Color(0xFF171717)
+private val ShellBorder = Color(0x1FF2F2F2) // color-mix(--app-text 12%, transparent)
+private val ShellBg = Color(0x0FF2F2F2)     // color-mix(--app-text 6%, var(--app-main))
+
+/** buildApprovalModel() 的 Kotlin 版：identity/title/subtitle/command/按钮文案。 */
+private data class ApprovalView(
+    val identity: String,
+    val icon: String,
+    val title: String,
+    val subtitle: String? = null,
+    val reason: String? = null,
+    val command: String? = null,
+    val permissions: List<Pair<String, String>> = emptyList(),
+    val primary: String = "允许一次",
+    val deny: String = "拒绝",
+    val scoped: String? = null,
+    val leading: String? = null,
+)
+
+private fun approvalView(block: Block.Ask): ApprovalView {
+    val p = block.params
+    val reason = p.str("reason")?.takeIf { it.isNotBlank() }
+    val tool = p.str("tool")?.takeIf { it.isNotBlank() }
+    val method = block.method
+
+    return when {
+        method.endsWith("fileChange/requestApproval") -> {
+            val count = p.int("fileCount") ?: 1
+            ApprovalView(
+                identity = "Codex 请求编辑",
+                icon = Svg.fileDiff,
+                title = if (count == 1) "允许 Codex 编辑这个文件？" else "允许 Codex 编辑这 $count 个文件？",
+                subtitle = p.str("grantRoot")?.takeIf { it.isNotBlank() } ?: tool,
+                reason = reason,
+                scoped = if (p.hasDecision("acceptForSession")) "允许所有编辑" else null,
+            )
+        }
+
+        method.endsWith("permissions/requestApproval") -> ApprovalView(
+            identity = "Codex 请求权限",
+            icon = Svg.shield,
+            title = "允许 Codex 使用这些权限？",
+            subtitle = reason ?: tool,
+            permissions = permissionRows(p.obj("permissions")),
+            scoped = "允许本次会话",
+        )
+
+        else -> {
+            val host = networkHost(p)
+            ApprovalView(
+                identity = "Codex 请求执行",
+                icon = if (host != null) Svg.shield else Svg.terminal,
+                title = if (host != null) "允许 Codex 连接到 $host？" else "允许 Codex 运行这条命令？",
+                subtitle = if (host != null) "$host 不在当前网络白名单中" else p.str("cwd")?.takeIf { it.isNotBlank() } ?: tool,
+                reason = reason,
+                command = commandText(p) ?: tool,
+                scoped = if (p.hasDecision("acceptForSession")) "允许本次会话" else null,
+                leading = if (host != null && p["proposedNetworkPolicyAmendments"] is JsonArray) "始终允许 $host" else null,
+            )
+        }
+    }
+}
+
+/** .approval-card{border-radius:24px;background:var(--surface);border:0} */
+@Composable
+private fun ApprovalCard(block: Block.Ask) {
+    val view = remember(block.key, block.params) { approvalView(block) }
+
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(Tokens.Surface),
+    ) {
+        // .approval-content{gap:8px;padding:16px 16px 12px}
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            // .approval-identity{gap:8px;font-size:11px;line-height:20px;color:var(--muted)}
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                WebuiIcon(view.icon, tint = Tokens.Muted, sizeDp = 16.dp)
+                Text(
+                    view.identity,
+                    color = Tokens.Muted,
+                    fontSize = 11.sp,
+                    lineHeight = 20.sp,
+                )
+            }
+            // .approval-title{13px/20px;600;color:text-strong}
+            Text(
+                view.title,
+                color = Tokens.TextStrong,
+                fontSize = 13.sp,
+                lineHeight = 20.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            // .approval-subtitle{font:10.5px/1.45 mono;color:var(--faint)}
+            view.subtitle?.let {
+                Text(
+                    it,
+                    color = Tokens.Faint,
+                    fontSize = 10.5.sp,
+                    lineHeight = 15.2.sp,
+                    fontFamily = FontFamily.Monospace,
+                )
+            }
+            // .approval-reason{gap:4px;padding-top:2px} span{10px faint} p{11.5px/1.5 muted}
+            view.reason?.let {
+                Column(
+                    Modifier.padding(top = 2.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text("原因", color = Tokens.Faint, fontSize = 10.sp)
+                    Text(it, color = Tokens.Muted, fontSize = 11.5.sp, lineHeight = 17.sp)
+                }
+            }
+        }
+
+        // .approval-command{padding:0 12px} code{padding:8px;border-radius:6px;background:#151515;
+        //   font:600 12px/1.55 mono;color:#d5d5d0;max-height:3lh;-webkit-line-clamp:3}
+        view.command?.let {
+            Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Tokens.CommandBg)
+                        .padding(8.dp),
+                ) {
+                    Text(
+                        it,
+                        color = ApprovalCommandFg,
+                        fontSize = 12.sp,
+                        lineHeight = 18.6.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+
+        // .permission-row{grid 70px 1fr;gap:8px;padding:5px 16px;10.5px muted} code{10px/1.5 mono text}
+        view.permissions.forEach { (label, value) ->
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                Text(
+                    label,
+                    color = Tokens.Muted,
+                    fontSize = 10.5.sp,
+                    lineHeight = 16.sp,
+                    modifier = Modifier.width(70.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    value,
+                    color = Tokens.Text,
+                    fontSize = 10.sp,
+                    lineHeight = 15.sp,
+                    fontFamily = FontFamily.Monospace,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+
+        // .approval-actions{gap:8px;padding:8px 16px 16px} .approval-actions-main{margin-left:auto;gap:8px}
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            view.leading?.let { ApprovalButton(it, faint = true) }
+            Spacer(Modifier.weight(1f))
+            view.scoped?.let { ApprovalButton(it) }
+            ApprovalButton(view.deny)
+            ApprovalButton(view.primary, primary = true)
+        }
+    }
+}
+
+/** .approval-actions button{height:28px;padding:0 8px;border:1px solid var(--border-strong);radius 9999;12px/18px} */
+@Composable
+private fun ApprovalButton(label: String, primary: Boolean = false, faint: Boolean = false) {
+    Box(
+        Modifier
+            .height(28.dp)
+            .clip(CircleShape)
+            .background(if (primary) Tokens.SendButtonBg else Color.Transparent)
+            .border(1.dp, if (primary) Tokens.SendButtonBg else Tokens.BorderStrong, CircleShape)
+            .padding(horizontal = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            color = when {
+                primary -> ApprovalPrimaryFg
+                faint -> Tokens.Faint
+                else -> Tokens.Text
+            },
+            fontSize = 12.sp,
+            lineHeight = 18.sp,
+            fontWeight = FontWeight.Medium,
+        )
+    }
+}
+
+/* ---------------------------------------------------------------------------
+ * params 取值
+ * ------------------------------------------------------------------------- */
+
+private fun commandText(p: JsonObject): String? {
+    p.str("command")?.takeIf { it.isNotBlank() }?.let { return it }
+    p.str("commandLine")?.takeIf { it.isNotBlank() }?.let { return it }
+    val actions = p["commandActions"] as? JsonArray ?: return null
+    val joined = actions
+        .filterIsInstance<JsonObject>()
+        .mapNotNull { it.str("command")?.takeIf(String::isNotBlank) }
+        .joinToString("\n")
+    return joined.ifBlank { null }
+}
+
+private fun networkHost(p: JsonObject): String? {
+    p.obj("networkApprovalContext")?.str("host")?.takeIf { it.isNotBlank() }?.let { return it }
+    val amendments = p["proposedNetworkPolicyAmendments"] as? JsonArray ?: return null
+    return amendments
+        .filterIsInstance<JsonObject>()
+        .mapNotNull { it.str("host")?.takeIf(String::isNotBlank) }
+        .firstOrNull()
+}
+
+private fun permissionRows(permissions: JsonObject?): List<Pair<String, String>> {
+    if (permissions == null) return emptyList()
+    val rows = mutableListOf<Pair<String, String>>()
+    if (permissions.obj("network")?.boolOrNull("enabled") == true) rows += "网络" to "允许网络访问"
+    val fs = permissions.obj("fileSystem")
+    fs?.strArray("read")?.filter { it.isNotBlank() }?.forEach { rows += "读取" to it }
+    fs?.strArray("write")?.filter { it.isNotBlank() }?.forEach { rows += "写入" to it }
+    return rows
+}
+
+private fun JsonObject.strArray(key: String): List<String> =
+    (this[key] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.content } ?: emptyList()
+
+private fun JsonObject.boolOrNull(key: String): Boolean? =
+    (this[key] as? JsonPrimitive)?.content?.toBooleanStrictOrNull()
+
+/** availableDecisions 里是否含某个决策（字符串，或 {decisionName: {...}} 形态）。 */
+private fun JsonObject.hasDecision(name: String): Boolean {
+    val list = this["availableDecisions"] as? JsonArray ?: return false
+    return list.any { el ->
+        when (el) {
+            is JsonPrimitive -> el.content == name
+            is JsonObject -> el.containsKey(name)
+            else -> false
         }
     }
 }
@@ -345,46 +824,13 @@ private fun ActivityGroup(row: StreamRow.Activity) {
 }
 
 private fun summaryOf(items: List<Block.Tool>): String {
-    val commands = items.count { it.title == "已运行命令" }
-    val edits = items.count { it.title == "已编辑文件" }
-    val web = items.count { it.title == "已搜索网页" }
+    val commands = items.count { it.title == TITLE_COMMAND }
+    val edits = items.count { it.title == TITLE_FILE_EDIT }
+    val web = items.count { it.title == TITLE_WEB_SEARCH }
     val parts = buildList {
         if (edits > 0) add(if (edits == 1) "已编辑 1 个文件" else "已编辑文件")
         if (commands > 0) add(if (commands == 1) "已运行 1 条命令" else "已运行命令")
         if (web > 0) add("已搜索网页")
     }
     return if (parts.isEmpty()) "已完成" else parts.joinToString(" · ")
-}
-
-/** .approval-card{border-radius:24px;background:var(--surface)} */
-@Composable
-private fun ApprovalCard(block: Block.Ask) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(Tokens.Surface)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text("需要审批", color = Tokens.TextStrong, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-        Text(
-            block.method,
-            color = Tokens.Faint,
-            fontSize = 10.5.sp,
-            fontFamily = FontFamily.Monospace,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            Box(
-                Modifier
-                    .clip(CircleShape)
-                    .background(Tokens.SurfaceHigh)
-                    .padding(horizontal = 10.dp, vertical = 6.dp)
-            ) {
-                Text("请求审批", color = Tokens.Muted, fontSize = 12.sp)
-            }
-        }
-    }
 }

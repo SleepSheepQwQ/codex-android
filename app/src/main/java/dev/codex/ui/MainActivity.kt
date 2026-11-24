@@ -69,6 +69,8 @@ class MainActivity : ComponentActivity() {
                         onPickEffort = { vm.chooseEffort(it) },
                         onPickPermission = { vm.choosePermission(it) },
                         onOpenThreads = { vm.refreshThreadList() },
+                        permission = state.permission,
+                        effort = state.effort,
                         threads = state.threads,
                         currentThreadId = state.threadId,
                         onSelectThread = { vm.openThread(it) },

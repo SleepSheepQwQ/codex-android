@@ -99,3 +99,10 @@ fun Rule(
 ) {
     Box(modifier.fillMaxWidth().height(thickness).divider(color, thickness))
 }
+
+/** 右侧单线（.sidebar{border-right:1px solid var(--app-border)}）。 */
+fun Modifier.ruleEnd(color: Color, width: Dp = 1.dp): Modifier = drawBehind {
+    val w = width.toPx()
+    val x = size.width - w / 2f
+    drawLine(color, Offset(x, 0f), Offset(x, size.height), strokeWidth = w)
+}

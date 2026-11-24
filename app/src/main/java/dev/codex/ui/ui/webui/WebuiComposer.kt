@@ -1,0 +1,751 @@
+package dev.codex.ui.ui.webui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
+import dev.codex.ui.ModelInfo
+import dev.codex.ui.ui.Tokens
+
+/**
+ * 1:1 复刻 index.html:90-123 的 `.composer-dock > form.composer`：
+ *
+ *   .composer-dock                     padding:8px（手机断点）
+ *     form.composer                    1px var(--app-border-default); radius 18; bg #242424
+ *       [.composer-autocomplete]       hidden —— 无候选时不渲染
+ *       [.composer-context-tray]       hidden —— 无附件时不渲染
+ *       textarea#prompt                min-height 54; padding 13/14/7/14; 14px/1.45
+ *         └ placeholder "Do anything" → 「交给 Codex 处理」
+ *       .composer-footer               min-height 43; gap 6; padding 4/7/7/7
+ *         .composer-left               gap 3
+ *           .add-control               30x30; radius 8; 1px 描边; plus 16
+ *           .composer-project-control  height 30; radius 8; padding 0 5; folderOpen 14 + 名字 + chevron 12
+ *           .permission-picker         shield 14 + 「请求审批」+ chevron 12
+ *             └ .permission-menu       width 296; radius 12; bg #292929; padding 6
+ *           .model-picker              modelLabel + effortLabel(mono 10) + chevron 12
+ *             └ .model-menu            width 310; radius 12; bg #292929; padding 6; max-height 55vh
+ *                 Reasoning / Permission / Model 三段，.model-option 选中 #353535 + ✓
+ *         .composer-right              gap 3; margin-left:auto
+ *           .context-usage             12x12 圆环（无用量数据 → 不渲染，等价 [hidden]）
+ *           .dictation-control         30x30; mic 16
+ *           .send-button               32x32; radius 9; bg #ECECEC; icon #171717；busy → square
+ *
+ * 图标全部走 [WebuiIcon] + [Svg]（codex-icons.js 原数据），不使用 Material Icons。
+ * 对外状态全部由调用方持有（input / busy / modelLabel / effort / permission …），本组件只负责渲染与回调。
+ */
+@Composable
+fun WebuiComposer(
+    input: String,
+    onInput: (String) -> Unit,
+    busy: Boolean,
+    modelLabel: String,
+    effortLabel: String,
+    permissionLabel: String,
+    models: List<ModelInfo>,
+    permission: String,
+    effort: String?,
+    onSend: () -> Unit,
+    onStop: () -> Unit,
+    onPickModel: (ModelInfo) -> Unit,
+    onPickEffort: (String) -> Unit,
+    onPickPermission: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // 一次只开一个菜单（web 上 permission/model 也互斥）
+    var openMenu by remember { mutableStateOf(ComposerMenu.None) }
+
+    val fieldInteraction = remember { MutableInteractionSource() }
+    val focused by fieldInteraction.collectIsFocusedAsState()
+
+    val screenWidth = LocalConfiguration.current.screenWidthDp.dp
+    val screenHeight = LocalConfiguration.current.screenHeightDp.dp
+    // .permission-menu width:296 / .model-menu width:310，小屏时按窗口收窄
+    val permissionMenuWidth = minOf(296.dp, screenWidth - 16.dp)
+    val modelMenuWidth = minOf(310.dp, screenWidth - 16.dp)
+    // base: max-height:min(420px,70vh)；手机断点：max-height:55vh
+    val menuMaxHeight = minOf(420.dp, screenHeight * 0.55f)
+
+    val currentModel = models.firstOrNull { it.label == modelLabel }
+    val effortOptions = currentModel?.efforts?.takeIf { it.isNotEmpty() }
+        ?: listOf("low", "high", "max")
+
+    // ---------- .composer-dock { padding:8px }（safe-area / IME 由外层负责） ----------
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(Tokens.Bg)
+            .padding(8.dp),
+    ) {
+        // ---------- form.composer ----------
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(Tokens.RadiusComposer))
+                .background(ComposerBg)
+                .roundFrame(
+                    color = if (focused) ComposerFocusBorder else Tokens.BorderStrong,
+                    radius = Tokens.RadiusComposer,
+                ),
+        ) {
+            // ---------- textarea#prompt ----------
+            BasicTextField(
+                value = input,
+                onValueChange = onInput,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = Tokens.ComposerMinH, max = 190.dp)
+                    .padding(start = 14.dp, end = 14.dp, top = 13.dp, bottom = 7.dp),
+                textStyle = TextStyle(
+                    color = Tokens.Text,
+                    fontSize = Tokens.FontComposer,
+                    lineHeight = Tokens.LineComposer,
+                ),
+                cursorBrush = SolidColor(Tokens.Text),
+                interactionSource = fieldInteraction,
+                singleLine = false,
+                maxLines = Int.MAX_VALUE,
+                decorationBox = { innerTextField ->
+                    Box(Modifier.fillMaxWidth()) {
+                        if (input.isEmpty()) {
+                            // ::placeholder { color: var(--app-text-tertiary) }
+                            Text(
+                                text = "交给 Codex 处理",
+                                color = Tokens.Faint,
+                                fontSize = Tokens.FontComposer,
+                                lineHeight = Tokens.LineComposer,
+                            )
+                        }
+                        innerTextField()
+                    }
+                },
+            )
+
+            // ---------- .composer-footer ----------
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = Tokens.ComposerFooterH)
+                    .padding(start = 7.dp, end = 7.dp, top = 4.dp, bottom = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                // ---------- .composer-left ----------
+                Row(
+                    Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    // .composer-circle-button.add-control { 30x30; radius 8; border 1px }
+                    Box(
+                        Modifier
+                            .size(Tokens.ButtonH)
+                            .clip(RoundedCornerShape(Tokens.RadiusButton))
+                            .roundFrame(Tokens.BorderStrong, Tokens.RadiusButton)
+                            .clickable { },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        WebuiIcon(Svg.plus, Tokens.Muted, 16.dp)
+                    }
+
+                    // .composer-text-button.composer-project-control { max-width:190; padding:0 5 }
+                    Box(Modifier.weight(1f, fill = false)) {
+                        ComposerTextButton(
+                            icon = Svg.folderOpen,
+                            label = "codex-webui",
+                            chevron = true,
+                            expanded = false,
+                            labelMax = 190.dp,
+                            padStart = 5.dp,
+                            padEnd = 5.dp,
+                            onClick = { },
+                        )
+                    }
+
+                    // .permission-picker
+                    PermissionPicker(
+                        open = openMenu == ComposerMenu.Permission,
+                        label = permissionLabel.ifBlank { "请求审批" },
+                        current = permission,
+                        width = permissionMenuWidth,
+                        maxHeight = menuMaxHeight,
+                        onToggle = {
+                            openMenu = if (openMenu == ComposerMenu.Permission) ComposerMenu.None else ComposerMenu.Permission
+                        },
+                        onDismiss = { openMenu = ComposerMenu.None },
+                        onPickPermission = onPickPermission,
+                    )
+
+                    // .model-picker.composer-model-control
+                    ModelPicker(
+                        modifier = Modifier.weight(1f, fill = false),
+                        open = openMenu == ComposerMenu.Model,
+                        modelLabel = modelLabel,
+                        effortLabel = effortLabel,
+                        models = models,
+                        effort = effort,
+                        effortOptions = effortOptions,
+                        permission = permission,
+                        width = modelMenuWidth,
+                        maxHeight = menuMaxHeight,
+                        onToggle = {
+                            openMenu = if (openMenu == ComposerMenu.Model) ComposerMenu.None else ComposerMenu.Model
+                        },
+                        onDismiss = { openMenu = ComposerMenu.None },
+                        onPickModel = onPickModel,
+                        onPickEffort = onPickEffort,
+                        onPickPermission = onPickPermission,
+                    )
+                }
+
+                // ---------- .composer-right ----------
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    // .context-usage（12x12 圆环；无百分比 → [hidden]）
+                    ContextUsage(percent = 0f)
+
+                    // .composer-circle-button.dictation-control { border:0 }
+                    Box(
+                        Modifier
+                            .size(Tokens.ButtonH)
+                            .clip(RoundedCornerShape(Tokens.RadiusButton))
+                            .clickable { },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        WebuiIcon(Svg.mic, Tokens.Muted, 16.dp)
+                    }
+
+                    // .send-button { margin-left:3px }
+                    Spacer(Modifier.width(3.dp))
+                    SendButton(
+                        busy = busy,
+                        enabled = busy || input.isNotBlank(),
+                        onSend = onSend,
+                        onStop = onStop,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/* ================================ 弹层 ================================ */
+
+private enum class ComposerMenu { None, Permission, Model }
+
+/** `.permission-picker` / `.model-picker` 的弹层：底边贴着触发按钮上方 36px（CSS bottom:36px），左侧对齐。 */
+private class MenuAbove(
+    private val gapPx: Int,
+    private val marginPx: Int,
+) : PopupPositionProvider {
+    override fun calculatePosition(
+        anchorBounds: IntRect,
+        windowSize: IntSize,
+        layoutDirection: LayoutDirection,
+        popupContentSize: IntSize,
+    ): IntOffset {
+        val maxX = maxOf(marginPx, windowSize.width - popupContentSize.width - marginPx)
+        val x = anchorBounds.left.coerceIn(marginPx, maxX)
+        val y = (anchorBounds.bottom - popupContentSize.height - gapPx).coerceAtLeast(marginPx)
+        return IntOffset(x, y)
+    }
+}
+
+/** .permission-menu { width:296; padding:6; radius:12; border:1px var(--app-border-default); background:#292929 } */
+@Composable
+private fun PermissionPicker(
+    open: Boolean,
+    label: String,
+    current: String,
+    width: Dp,
+    maxHeight: Dp,
+    onToggle: () -> Unit,
+    onDismiss: () -> Unit,
+    onPickPermission: (String) -> Unit,
+) {
+    val density = LocalDensity.current
+    val gapPx = with(density) { 36.dp.roundToPx() }
+    val marginPx = with(density) { 8.dp.roundToPx() }
+    val provider = remember(gapPx, marginPx) { MenuAbove(gapPx, marginPx) }
+
+    Box {
+        ComposerTextButton(
+            icon = Svg.shield,
+            label = label,
+            chevron = true,
+            expanded = open,
+            padStart = 6.dp,
+            onClick = onToggle,
+        )
+        if (open) {
+            Popup(
+                popupPositionProvider = provider,
+                onDismissRequest = onDismiss,
+                properties = PopupProperties(focusable = true),
+            ) {
+                Column(
+                    Modifier
+                        .width(width)
+                        .heightIn(max = maxHeight)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MenuBg)
+                        .roundFrame(Tokens.BorderStrong, 12.dp)
+                        .padding(6.dp),
+                ) {
+                    // .permission-options { overflow:auto }
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        PermissionModes.forEach { mode ->
+                            PermissionOption(
+                                mode = mode,
+                                selected = mode.id == current,
+                                onClick = {
+                                    onDismiss()
+                                    onPickPermission(mode.id)
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** .permission-option { grid: 22px | 1fr | 18px; gap:8; padding:9; radius:8 } */
+@Composable
+private fun PermissionOption(
+    mode: PermissionModeUi,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick)
+            .padding(9.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        // .permission-option-icon { 18x18; margin-top:1px } → 列宽 22
+        Box(Modifier.size(22.dp), contentAlignment = Alignment.TopStart) {
+            WebuiIcon(mode.icon, Tokens.Muted, 16.dp)
+        }
+        Column(
+            Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                mode.label,
+                color = Tokens.Text,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium, // css font-weight:560
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                mode.description,
+                color = Tokens.Faint,
+                fontSize = 10.sp,
+                lineHeight = 14.sp,
+            )
+        }
+        Box(Modifier.size(18.dp), contentAlignment = Alignment.TopStart) {
+            if (selected) WebuiIcon(SvgCheck, Tokens.Text, 15.dp)
+        }
+    }
+}
+
+/** .model-picker > .model-trigger + .model-menu（Reasoning / Permission / Model 三段） */
+@Composable
+private fun ModelPicker(
+    modifier: Modifier = Modifier,
+    open: Boolean,
+    modelLabel: String,
+    effortLabel: String,
+    models: List<ModelInfo>,
+    effort: String?,
+    effortOptions: List<String>,
+    permission: String,
+    width: Dp,
+    maxHeight: Dp,
+    onToggle: () -> Unit,
+    onDismiss: () -> Unit,
+    onPickModel: (ModelInfo) -> Unit,
+    onPickEffort: (String) -> Unit,
+    onPickPermission: (String) -> Unit,
+) {
+    val density = LocalDensity.current
+    val gapPx = with(density) { 36.dp.roundToPx() }
+    val marginPx = with(density) { 8.dp.roundToPx() }
+    val provider = remember(gapPx, marginPx) { MenuAbove(gapPx, marginPx) }
+
+    Box(modifier) {
+        // .model-trigger { min-width:112; max-width:160; padding:0 7 0 9; gap:5 }
+        Row(
+            Modifier
+                .height(Tokens.ButtonH)
+                .widthIn(min = 112.dp)
+                .clip(RoundedCornerShape(Tokens.RadiusButton))
+                .background(if (open) Tokens.Hover else Color.Transparent)
+                .clickable(onClick = onToggle)
+                .padding(start = 9.dp, end = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            // #modelLabel { max-width:150; overflow:hidden; text-overflow:ellipsis }
+            Text(
+                modelLabel,
+                modifier = Modifier.weight(1f, fill = false),
+                color = Tokens.Muted,
+                fontSize = Tokens.FontMeta, // 10.5
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            // #effortLabel { font:10px var(--mono) }
+            Text(
+                effortLabel,
+                color = Tokens.Muted,
+                fontSize = 10.sp,
+                fontFamily = FontFamily.Monospace,
+                maxLines = 1,
+            )
+            WebuiIcon(Svg.chevronDown, Tokens.Faint, 12.dp)
+        }
+
+        if (open) {
+            Popup(
+                popupPositionProvider = provider,
+                onDismissRequest = onDismiss,
+                properties = PopupProperties(focusable = true),
+            ) {
+                Column(
+                    Modifier
+                        .width(width)
+                        .heightIn(max = maxHeight)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MenuBg)
+                        .roundFrame(Tokens.BorderStrong, 12.dp)
+                        .padding(6.dp),
+                ) {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        // ---------- Reasoning ----------
+                        MenuTitle("思考强度")
+                        effortOptions.forEach { value ->
+                            ModelOptionRow(
+                                title = reasoningLabel(value),
+                                selected = value == effort,
+                                onClick = {
+                                    onDismiss()
+                                    onPickEffort(value)
+                                },
+                            )
+                        }
+
+                        MenuSeparator()
+
+                        // ---------- Permission ----------
+                        MenuTitle("权限")
+                        PermissionModes.forEach { mode ->
+                            ModelOptionRow(
+                                title = mode.label,
+                                selected = mode.id == permission,
+                                onClick = {
+                                    onDismiss()
+                                    onPickPermission(mode.id)
+                                },
+                            )
+                        }
+
+                        MenuSeparator()
+
+                        // ---------- Model ----------
+                        MenuTitle("模型")
+                        models.forEach { model ->
+                            ModelOptionRow(
+                                title = model.label,
+                                selected = model.label == modelLabel,
+                                onClick = {
+                                    onDismiss()
+                                    onPickModel(model)
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** .model-menu-title-row { height:28; padding:0 7 } + .model-menu-title { 11px; weight:500; tertiary } */
+@Composable
+private fun MenuTitle(text: String) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(28.dp)
+            .padding(horizontal = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text,
+            color = Tokens.Faint,
+            fontSize = Tokens.FontTitle, // 11
+            fontWeight = FontWeight.Medium,
+        )
+    }
+}
+
+/** .model-menu-separator { height:1px; margin:5px 3px; background:var(--app-border-default) } */
+@Composable
+private fun MenuSeparator() {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 3.dp, vertical = 5.dp)
+            .height(1.dp)
+            .background(Tokens.BorderStrong),
+    )
+}
+
+/** .model-option { padding:9px 10px; radius:8; gap:10 } + selected { background:#353535; ✓ } */
+@Composable
+private fun ModelOptionRow(
+    title: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 34.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (selected) MenuSelected else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(
+            title,
+            modifier = Modifier.weight(1f),
+            color = Tokens.TextStrong, // .model-option strong { color: var(--text-strong) }
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold, // css font-weight:590
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Box(Modifier.size(16.dp), contentAlignment = Alignment.Center) {
+            if (selected) WebuiIcon(SvgCheck, Tokens.Success, 15.dp) // .model-check { color: var(--success) }
+        }
+    }
+}
+
+/* ================================ 右侧 ================================ */
+
+/**
+ * .context-usage { width:18; height:28; svg 12x12; track opacity:.16; progress stroke-width:2; rotate(-90deg) }
+ * 没有上下文用量数据时按 [hidden] 处理（手机断点 CSS 本身也是 display:none）。
+ */
+@Composable
+private fun ContextUsage(percent: Float) {
+    if (percent <= 0f) return
+
+    Box(
+        Modifier.size(width = 18.dp, height = 28.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.size(12.dp)) {
+            val strokeWidth = 2.dp.toPx()
+            val radius = (size.minDimension - strokeWidth) / 2f
+            val center = Offset(this.size.width / 2f, this.size.height / 2f)
+            drawCircle(
+                color = Tokens.Faint.copy(alpha = 0.16f),
+                radius = radius,
+                center = center,
+                style = Stroke(width = strokeWidth),
+            )
+            drawArc(
+                color = Tokens.Faint,
+                startAngle = -90f,
+                sweepAngle = 360f * percent.coerceIn(0f, 1f),
+                useCenter = false,
+                topLeft = Offset(center.x - radius, center.y - radius),
+                size = Size(radius * 2f, radius * 2f),
+                style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
+            )
+        }
+    }
+}
+
+/** .send-button { 32x32; radius:9; background:#ECECEC; color:#171717; :disabled{opacity:.35} } */
+@Composable
+private fun SendButton(
+    busy: Boolean,
+    enabled: Boolean,
+    onSend: () -> Unit,
+    onStop: () -> Unit,
+) {
+    Box(
+        Modifier
+            .size(Tokens.SendButton)
+            .clip(RoundedCornerShape(9.dp))
+            .background(Tokens.SendButtonBg)
+            .alpha(if (enabled) 1f else 0.35f)
+            .clickable(enabled = enabled) { if (busy) onStop() else onSend() },
+        contentAlignment = Alignment.Center,
+    ) {
+        WebuiIcon(
+            svg = if (busy) Svg.square else Svg.arrowUp,
+            tint = SendIconTint,
+            sizeDp = if (busy) 18.dp else 16.dp, // [data-submit-mode=stop] svg{18px}
+        )
+    }
+}
+
+/* ================================ 文字按钮 ================================ */
+
+/**
+ * .composer-text-button { height:30; gap:5; padding:0 8; radius:8; color:var(--app-text-secondary) }
+ * [aria-expanded=true] { background:var(--app-hover) }
+ */
+@Composable
+private fun ComposerTextButton(
+    icon: String?,
+    label: String,
+    chevron: Boolean,
+    expanded: Boolean,
+    onClick: () -> Unit,
+    labelMax: Dp = Dp.Infinity,
+    padStart: Dp = 8.dp,
+    padEnd: Dp = 8.dp,
+) {
+    Row(
+        Modifier
+            .height(Tokens.ButtonH)
+            .clip(RoundedCornerShape(Tokens.RadiusButton))
+            .background(if (expanded) Tokens.Hover else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(start = padStart, end = padEnd),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        if (icon != null) {
+            WebuiIcon(icon, Tokens.Muted, 14.dp)
+        }
+        Text(
+            label,
+            modifier = Modifier.widthIn(max = labelMax).weight(1f, fill = false),
+            color = Tokens.Muted,
+            fontSize = Tokens.FontMeta, // 10.5
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (chevron) {
+            WebuiIcon(Svg.chevronDown, Tokens.Faint, 12.dp)
+        }
+    }
+}
+
+/* ================================ 数据 / 常量 ================================ */
+
+private val ComposerBg = Tokens.Surface        // .composer background:#242424
+private val MenuBg = Color(0xFF292929)         // .permission-menu / .model-menu
+private val MenuSelected = Color(0xFF353535)   // .model-option.selected
+private val SendIconTint = Color(0xFF171717)   // .send-button color
+private val ComposerFocusBorder = Color(0xFF60605D) // .composer:focus-within border-color
+
+/** codex-icons.js 的 `check`（object Svg 里还没有）。 */
+private const val SvgCheck = """<path d="M20 6 9 17l-5-5"/>"""
+
+/** app.js permissionModes + i18n.js 中文描述。 */
+private data class PermissionModeUi(
+    val id: String,
+    val label: String,
+    val description: String,
+    val icon: String,
+)
+
+private val PermissionModes = listOf(
+    PermissionModeUi(
+        id = "default",
+        label = "请求审批",
+        description = "编辑工作区外的文件或使用互联网前始终请求许可",
+        icon = Svg.shield,
+    ),
+    PermissionModeUi(
+        id = "guardian-approvals",
+        label = "代我审批",
+        description = "仅在检测到可能不安全的操作时请求许可",
+        icon = Svg.shield,
+    ),
+    PermissionModeUi(
+        id = "full-access",
+        label = "完全访问权限",
+        description = "不受限制地访问互联网和此电脑上的任意文件",
+        icon = Svg.terminal,
+    ),
+)
+
+/** app.js reasoningLabels + i18n.js。 */
+private fun reasoningLabel(value: String): String = when (value.lowercase()) {
+    "none" -> "无"
+    "minimal" -> "最低"
+    "low" -> "低"
+    "medium" -> "中"
+    "high" -> "高"
+    "xhigh" -> "极高"
+    "max" -> "最大"
+    "ultra" -> "超高"
+    else -> value
+}

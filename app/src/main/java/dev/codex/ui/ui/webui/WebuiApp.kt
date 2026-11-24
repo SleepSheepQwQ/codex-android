@@ -96,13 +96,14 @@ fun WebuiApp(
     onPickEffort: (String) -> Unit,
     onPickPermission: (String) -> Unit,
     onOpenThreads: () -> Unit,
+    permission: String = "ask",
+    effort: String? = null,
     threads: List<dev.codex.ui.ThreadInfo> = emptyList(),
     currentThreadId: String? = null,
     onSelectThread: (String) -> Unit = {},
     onDeleteThread: (String) -> Unit = {},
 ) {
     var sidebarOpen by remember { mutableStateOf(false) }
-    var permissionMenu by remember { mutableStateOf(false) }
 
     Box(Modifier.fillMaxSize().background(Tokens.Bg)) {
         Column(Modifier.fillMaxSize()) {
@@ -116,10 +117,11 @@ fun WebuiApp(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 // .thread-heading { padding-left:14px; gap:10px; font-weight:580 }
+                // .thread-heading{padding:0 18px} + @media(max-width:720px){padding-left:14px}
                 Column(
                     Modifier
                         .weight(1f)
-                        .padding(start = 14.dp, end = 8.dp)
+                        .padding(start = 14.dp, end = 18.dp)
                 ) {
                     Text(
                         threadTitle,
@@ -142,7 +144,8 @@ fun WebuiApp(
                 }
                 // .top-actions { gap:2px; padding:0 6px } + .icon-button{32x32;radius:8}
                 Row(
-                    Modifier.padding(end = 6.dp),
+                    // .top-actions{gap:2px;padding:0 6px}
+                    Modifier.padding(horizontal = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -173,17 +176,21 @@ fun WebuiApp(
                     .imePadding()
                     .navigationBarsPadding()
             ) {
-                ComposerCard(
+                WebuiComposer(
                     input = input,
                     onInput = onInput,
                     busy = busy,
                     modelLabel = modelLabel,
                     effortLabel = effortLabel,
                     permissionLabel = permissionLabel,
-                    permissionOpen = permissionMenu,
-                    onTogglePermission = { permissionMenu = !permissionMenu },
-                    onSend = if (busy) onStop else onSend,
-                    onPickPermission = { permissionMenu = false; onPickPermission(it) },
+                    models = models,
+                    permission = permission,
+                    effort = effort,
+                    onSend = onSend,
+                    onStop = onStop,
+                    onPickModel = onPickModel,
+                    onPickEffort = onPickEffort,
+                    onPickPermission = onPickPermission,
                 )
             }
         }

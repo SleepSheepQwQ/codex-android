@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.codex.ui.ThreadInfo
 import dev.codex.ui.ui.Tokens
+import dev.codex.ui.ui.canvas.ruleEnd
 import dev.codex.ui.ui.canvas.ruleTop
 
 /**
@@ -84,6 +85,7 @@ fun WebuiSidebar(
             .fillMaxHeight()
             .width(275.dp)
             .background(SidebarBg)
+            .ruleEnd(Tokens.Border)
     ) {
         Column(Modifier.fillMaxSize()) {
             // ---------- .sidebar-top{display:flex;flex-direction:column;gap:2px;padding:8px} ----------
@@ -214,6 +216,7 @@ fun WebuiSidebar(
                         if (connected) "没有对话" else "正在连接 Codex…",
                         color = Tokens.Faint,
                         fontSize = 13.sp,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                         modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp, horizontal = 12.dp),
                     )
                 } else {

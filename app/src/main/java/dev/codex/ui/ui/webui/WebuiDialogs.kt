@@ -1,0 +1,793 @@
+package dev.codex.ui.ui.webui
+
+import android.view.WindowManager
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import dev.codex.ui.ui.Tokens
+import dev.codex.ui.ui.canvas.ruleBottom
+import dev.codex.ui.ui.canvas.ruleTop
+
+/**
+ * codex-webui 的三个浮层，逐节点复刻 index.html / style.css：
+ *
+ *   1. <dialog class="folder-dialog">      项目选择（.folder-card / .folder-head / .folder-path-row /
+ *                                          .folder-list / .folder-item / .folder-actions）
+ *   2. <div class="toast">                 底部提示（fixed bottom:132px，淡入 + 上移 12px）
+ *   3. <dialog class="settings-dialog">    设置壳（.settings-nav 232 + .settings-content）
+ *
+ * 只做结构与样式；没有业务回调的参数一律渲染成静态控件（如 .folder-go 的“前往”）。
+ *
+ * 无法映射的 CSS：
+ *   - backdrop-filter: blur()/blur(3px) —— Compose 没有“模糊背后内容”的对应物，
+ *     Modifier.blur 模糊的是自身内容，只会画一层遮罩色。
+ *   - box-shadow: 0 24px 80px / 0 14px 35px —— 不加阴影，保持平面（与现有 WebuiApp 一致）。
+ *   - transition:.18s —— 仅 toast 用 tween(180) 复刻；其余控件无 CSS transition。
+ *   - letter-spacing/text-transform:uppercase —— 中文无大小写，只保留 letter-spacing。
+ */
+
+/* ---------- 颜色：style.css 字面量（没有对应 --app-* 令牌的） ---------- */
+
+private val FolderBg = Color(0xFF222222)         // .folder-dialog {background:#222}
+private val FolderPathBg = Color(0xFF191919)     // .folder-path-row input {background:#191919}
+private val FolderPathFocus = Color(0xFF666666)  // .folder-path-row input:focus {border-color:#666}
+private val FolderItemIcon = Color(0xFFBCBCB7)   // .folder-item .icon-slot {color:#bcbcb7}
+private val DialogScrim = Color(0x9E000000)      // .folder-dialog::backdrop {background:rgba(0,0,0,.62)}
+private val ToastBg = Color(0xFF303030)          // .toast {background:#303030}
+private val SettingsBg = Color(0xFF191919)       // .settings-dialog {background:#191919}
+private val PrimaryButtonBg = Color(0xFFECECEC)  // .folder-go,.folder-confirm {background:#ececec}
+private val PrimaryButtonFg = Color(0xFF171717)  // .folder-go,.folder-confirm {color:#171717}
+
+/** codex-icons.js 里 Svg 对象（WebuiIcon.kt）尚未收录的节点，原样抄来，避免改别的文件。 */
+private object Glyph {
+    const val chevronLeft = """<path d="m15 18-6-6 6-6"/>"""
+    const val file = """<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/>"""
+    const val monitor = """<rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/>"""
+    const val userRound = """<circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/>"""
+    const val globe = """<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>"""
+    const val gitBranch = """<line x1="6" x2="6" y1="3" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/>"""
+    const val list = """<path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/>"""
+}
+
+/* ==========================================================================================
+ * 1. 项目选择对话框
+ *
+ * <dialog class="folder-dialog">
+ *   <form class="folder-card">
+ *     <div class="folder-head"><div><strong>Project</strong><span>Choose where…</span></div><button class="icon-button">x</button></div>
+ *     <div class="folder-path-row"><button class="icon-button">arrowUp</button><input><button class="folder-go">Go</button></div>
+ *     <div class="folder-list">… .folder-item …</div>
+ *     <div class="folder-actions"><span>…</span><button class="folder-cancel">Cancel</button><button class="folder-confirm">Use this folder</button></div>
+ *   </form>
+ * </dialog>
+ * ========================================================================================== */
+
+@Composable
+fun WebuiFolderDialog(
+    visible: Boolean,
+    currentPath: String,
+    entries: List<String>,
+    onPick: (String) -> Unit,
+    onClose: () -> Unit,
+) {
+    if (!visible) return
+
+    // 选中项与地址栏输入都以 currentPath 归零：换目录后不保留旧选择。
+    var selected by remember(currentPath) { mutableStateOf<String?>(null) }
+    var pathText by remember(currentPath) { mutableStateOf(currentPath) }
+
+    Dialog(
+        onDismissRequest = onClose,
+        properties = DialogProperties(
+            dismissOnBackPress = true,
+            dismissOnClickOutside = true,
+            usePlatformDefaultWidth = false,
+        ),
+    ) {
+        ClearDialogDim()
+
+        BoxWithConstraints(
+            Modifier
+                .fillMaxSize()
+                .background(DialogScrim) // ::backdrop
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onClose,
+                ),
+        ) {
+            // .folder-dialog {width:min(620px,calc(100vw - 28px)); max-height:min(650px,calc(100vh - 28px)); margin:auto}
+            val panelWidth = minOf(620.dp, (maxWidth - 28.dp).coerceAtLeast(0.dp))
+            val panelHeight = minOf(650.dp, (maxHeight - 28.dp).coerceAtLeast(0.dp))
+
+            Box(
+                Modifier.fillMaxSize().padding(14.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                // .folder-dialog {border:1px solid var(--border-strong); border-radius:14px; background:#222}
+                Column(
+                    Modifier
+                        .width(panelWidth)
+                        .height(panelHeight)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(FolderBg)
+                        .roundFrame(Tokens.BorderStrong, 14.dp)
+                        .pointerInput(Unit) { detectTapGestures { } }, // 面板吞掉点击，不触发遮罩关闭
+                ) {
+                    // ---------- .folder-head {padding:14px 14px 12px 17px; border-bottom:1px solid var(--border)} ----------
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .ruleBottom(Tokens.Border)
+                            .padding(start = 17.dp, top = 14.dp, end = 14.dp, bottom = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            // .folder-head strong {font-size:14px}
+                            Text("项目", color = Tokens.Text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                            // .folder-head span {color:var(--faint); font-size:10.5px}
+                            Text("选择新任务的工作位置。", color = Tokens.Faint, fontSize = 10.5.sp)
+                        }
+                        DialogIconButton(Svg.x, onClick = onClose)
+                    }
+
+                    // ---------- .folder-path-row {gap:6px; padding:10px 12px; border-bottom:1px solid var(--border)} ----------
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .ruleBottom(Tokens.Border)
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        DialogIconButton(Svg.arrowUp, onClick = { })
+                        FolderPathField(
+                            value = pathText,
+                            onValueChange = { pathText = it },
+                            modifier = Modifier.weight(1f),
+                        )
+                        // .folder-go {height:32px; padding:0 12px; radius:7; background:#ececec; color:#171717}
+                        FlatButton("前往", primary = true, onClick = { })
+                    }
+
+                    // ---------- .folder-list {flex:1; overflow:auto; padding:7px} ----------
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        if (entries.isEmpty()) {
+                            // .list-state {padding:24px 12px; color:var(--faint); text-align:center}
+                            Text(
+                                "没有子文件夹",
+                                color = Tokens.Faint,
+                                fontSize = 13.sp,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 24.dp),
+                            )
+                        } else {
+                            LazyColumn(Modifier.fillMaxSize().padding(7.dp)) {
+                                items(entries) { entry ->
+                                    val path = childPath(currentPath, entry)
+                                    FolderItemRow(
+                                        label = entryLabel(entry),
+                                        selected = path == selected,
+                                        onClick = { selected = path },
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // ---------- .folder-actions {gap:7px; padding:10px 12px; border-top:1px solid var(--border)} ----------
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .ruleTop(Tokens.Border)
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    ) {
+                        // .folder-actions>span {flex:1; color:var(--faint); font:10px var(--mono)}
+                        Text(
+                            selected ?: "尚未选择文件夹",
+                            color = Tokens.Faint,
+                            fontSize = 10.sp,
+                            fontFamily = FontFamily.Monospace,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        // .folder-cancel {border:1px solid var(--border); color:var(--muted)}
+                        FlatButton("取消", primary = false, onClick = onClose)
+                        // .folder-confirm:disabled {opacity:.35}
+                        FlatButton(
+                            "使用此文件夹",
+                            primary = true,
+                            enabled = selected != null,
+                            onClick = { selected?.let(onPick) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** .icon-button {32x32; border-radius:8px; color:var(--muted)} + .icon-slot>svg {16px} */
+@Composable
+private fun DialogIconButton(
+    svg: String,
+    onClick: () -> Unit,
+) {
+    Box(
+        Modifier
+            .size(32.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        WebuiIcon(svg, Tokens.Muted, 16.dp)
+    }
+}
+
+/**
+ * .folder-path-row input {height:32px; padding:0 9px; border:1px solid var(--border);
+ * radius:7px; background:#191919; font:11px var(--mono)}
+ * :focus {border-color:#666}
+ */
+@Composable
+private fun FolderPathField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+
+    BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier
+            .height(32.dp)
+            .clip(RoundedCornerShape(7.dp))
+            .background(FolderPathBg)
+            .roundFrame(if (focused) FolderPathFocus else Tokens.Border, 7.dp),
+        singleLine = true,
+        interactionSource = interaction,
+        textStyle = TextStyle(
+            color = Tokens.Text,
+            fontSize = 11.sp,
+            fontFamily = FontFamily.Monospace,
+        ),
+        cursorBrush = SolidColor(Tokens.Text),
+        decorationBox = { inner ->
+            Box(
+                Modifier.fillMaxSize().padding(horizontal = 9.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) { inner() }
+        },
+    )
+}
+
+/** .folder-item {gap:9px; padding:8px 9px; border-radius:7px} + .selected {background:#303030} */
+@Composable
+private fun FolderItemRow(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(7.dp))
+            .background(if (selected) Tokens.SurfaceHover else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 9.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(9.dp),
+    ) {
+        WebuiIcon(Glyph.file, FolderItemIcon, 16.dp) // .folder-item .icon-slot {color:#bcbcb7}
+        Text(
+            label,
+            color = Tokens.Text,
+            fontSize = 11.sp,
+            fontFamily = FontFamily.Monospace, // .folder-item span:last-child {font:11px var(--mono)}
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+/**
+ * .folder-go,.folder-confirm,.folder-cancel {height:32px; padding:0 12px; border-radius:7px}
+ * .folder-go,.folder-confirm {background:#ececec; color:#171717}
+ * .folder-cancel {border:1px solid var(--border); color:var(--muted)}
+ */
+@Composable
+private fun FlatButton(
+    text: String,
+    primary: Boolean,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+) {
+    Box(
+        Modifier
+            .height(32.dp)
+            .alpha(if (enabled) 1f else 0.35f) // .folder-confirm:disabled{opacity:.35}
+            .clip(RoundedCornerShape(7.dp))
+            .then(if (primary) Modifier.background(PrimaryButtonBg) else Modifier.roundFrame(Tokens.Border, 7.dp))
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text,
+            color = if (primary) PrimaryButtonFg else Tokens.Muted,
+            fontSize = 13.sp, // button {font:inherit} → body 13px
+            maxLines = 1,
+        )
+    }
+}
+
+/* ==========================================================================================
+ * 2. Toast
+ *
+ * <div class="toast" id="toast"></div>
+ * .toast {position:fixed; left:50%; bottom:132px; padding:8px 12px; border:1px solid var(--border-strong);
+ *         border-radius:8px; background:#303030; font-size:11px; transform:translate(-50%,12px); opacity:0;
+ *         transition:.18s; pointer-events:none}
+ * .toast.show {opacity:1; transform:translate(-50%,0)}
+ * ========================================================================================== */
+
+@Composable
+fun WebuiToast(text: String?, modifier: Modifier = Modifier) {
+    // 退出动画期间 text 已经是 null，用 lastText 兜住内容。
+    var lastText by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(text) { if (text != null) lastText = text }
+    val shown = text ?: lastText ?: return
+
+    val risePx = with(LocalDensity.current) { 12.dp.roundToPx() } // transform:translate(…,12px)
+
+    Box(modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+        AnimatedVisibility(
+            visible = text != null,
+            modifier = Modifier.padding(bottom = 132.dp), // bottom:132px
+            enter = fadeIn(tween(180)) + slideInVertically(tween(180)) { risePx },
+            exit = fadeOut(tween(180)) + slideOutVertically(tween(180)) { risePx },
+        ) {
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(ToastBg)
+                    .roundFrame(Tokens.BorderStrong, 8.dp)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+            ) {
+                Text(shown, color = Tokens.Text, fontSize = 11.sp)
+            }
+        }
+    }
+}
+
+/* ==========================================================================================
+ * 3. 设置对话框（壳）
+ *
+ * <dialog class="settings-dialog">
+ *   <div class="settings-card">
+ *     <aside class="settings-nav">
+ *       <button class="settings-nav-back">‹ Back to app</button>
+ *       <div class="settings-nav-scroll">
+ *         <section class="settings-nav-group"><h2>Personal</h2><button class="active">…</button>…</section>
+ *         …
+ *       </div>
+ *     </aside>
+ *     <main class="settings-content">
+ *       <section class="settings-page">
+ *         <div class="settings-section-title">Permissions</div>
+ *         <div class="settings-row">…</div>
+ *         <div class="settings-section-title settings-section-spaced">Notifications</div>
+ *       </section>
+ *     </main>
+ *   </div>
+ * </dialog>
+ * ========================================================================================== */
+
+@Composable
+fun WebuiSettingsDialog(
+    visible: Boolean,
+    modelLabel: String,
+    effortLabel: String,
+    permissionLabel: String,
+    onClose: () -> Unit,
+) {
+    if (!visible) return
+
+    var page by remember { mutableStateOf("general-settings") }
+
+    Dialog(
+        onDismissRequest = onClose,
+        properties = DialogProperties(
+            dismissOnBackPress = true,
+            dismissOnClickOutside = false, // .settings-dialog::backdrop {background:transparent}
+            usePlatformDefaultWidth = false,
+        ),
+    ) {
+        ClearDialogDim()
+
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            // .settings-dialog {width:min(880px,calc(100vw - 24px)); border:1px; radius:16px; background:#191919}
+            val panelWidth = minOf(880.dp, (maxWidth - 24.dp).coerceAtLeast(0.dp))
+            val panelHeight = minOf(640.dp, (maxHeight - 24.dp).coerceAtLeast(0.dp))
+            // @media(max-width:480px){.settings-card{display:block}.settings-nav{display:none}} —— 窄屏只留内容区
+            val showNav = panelWidth >= 480.dp
+
+            Box(
+                Modifier.fillMaxSize().padding(12.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Row(
+                    Modifier
+                        .width(panelWidth)
+                        .height(panelHeight)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(SettingsBg)
+                        .roundFrame(Tokens.BorderStrong, 16.dp),
+                ) {
+                    if (showNav) {
+                        SettingsNav(
+                            modifier = Modifier.width(232.dp).fillMaxHeight(),
+                            active = page,
+                            onActive = { page = it },
+                            onClose = onClose,
+                        )
+                    }
+                    SettingsContent(
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                        showBack = !showNav,
+                        modelLabel = modelLabel,
+                        effortLabel = effortLabel,
+                        permissionLabel = permissionLabel,
+                        onClose = onClose,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** .settings-nav {border-right:1px solid var(--app-border-default); background:var(--app-sidebar)} */
+@Composable
+private fun SettingsNav(
+    modifier: Modifier,
+    active: String,
+    onActive: (String) -> Unit,
+    onClose: () -> Unit,
+) {
+    Column(
+        modifier
+            .background(Tokens.Sidebar)
+            .drawBehind {
+                val w = 1.dp.toPx()
+                drawLine(
+                    Tokens.BorderStrong,
+                    Offset(size.width - w / 2f, 0f),
+                    Offset(size.width - w / 2f, size.height),
+                    strokeWidth = w,
+                )
+            },
+    ) {
+        // .settings-nav {padding:0 12px 14px}；.settings-nav-toolbar-spacer 是页面 topbar 的占位，浮层里不需要。
+        Column(
+            Modifier
+                .fillMaxHeight()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 12.dp, end = 12.dp, bottom = 14.dp, top = 14.dp),
+        ) {
+            // .settings-nav-back {height:32px; gap:8px; margin-bottom:10px; padding:0 8px; radius:7px; font-size:12px}
+            SettingsNavRow(
+                svg = Glyph.chevronLeft,
+                label = "返回应用",
+                active = false,
+                iconSize = 14.dp,
+                onClick = onClose,
+            )
+            Spacer(Modifier.height(10.dp))
+
+            SettingsNavGroups.forEach { (title, items) ->
+                // .settings-nav-group {gap:2px; margin-bottom:14px}
+                Column(
+                    Modifier.fillMaxWidth().padding(bottom = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    // .settings-nav-group h2 {padding:0 8px 5px; color:var(--app-text-tertiary); font-size:10px;
+                    //                          font-weight:600; letter-spacing:.04em; text-transform:uppercase}
+                    Text(
+                        title,
+                        color = Tokens.Faint,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 0.42.sp,
+                        modifier = Modifier.padding(start = 8.dp, end = 8.dp, bottom = 5.dp),
+                    )
+                    items.forEach { item ->
+                        SettingsNavRow(
+                            svg = item.svg,
+                            label = item.label,
+                            active = item.id == active,
+                            onClick = { onActive(item.id) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** .settings-nav-scroll button {height:31px; gap:9px; padding:0 9px; radius:7px; font-size:12px} */
+@Composable
+private fun SettingsNavRow(
+    svg: String,
+    label: String,
+    active: Boolean,
+    onClick: () -> Unit,
+    iconSize: androidx.compose.ui.unit.Dp = 15.dp,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(32.dp)
+            .clip(RoundedCornerShape(7.dp))
+            .then(if (active) Modifier.background(Tokens.Hover) else Modifier)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(9.dp),
+    ) {
+        WebuiIcon(svg, if (active) Tokens.Text else Tokens.Muted, iconSize)
+        Text(
+            label,
+            color = if (active) Tokens.Text else Tokens.Muted,
+            fontSize = 12.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** .settings-content {min-width:0; overflow:auto; background:var(--app-panel)} + .settings-page */
+@Composable
+private fun SettingsContent(
+    modifier: Modifier,
+    showBack: Boolean,
+    modelLabel: String,
+    effortLabel: String,
+    permissionLabel: String,
+    onClose: () -> Unit,
+) {
+    BoxWithConstraints(modifier, contentAlignment = Alignment.TopCenter) {
+        // .settings-page {width:min(768px,100%); padding:38px 42px 48px}；≤720px 时 padding:28px 20px 36px
+        val padH = if (maxWidth < 720.dp) 20.dp else 42.dp
+        val padTop = if (maxWidth < 720.dp) 28.dp else 38.dp
+        val padBottom = if (maxWidth < 720.dp) 36.dp else 48.dp
+
+        Column(
+            Modifier
+                .widthIn(max = 768.dp)
+                .fillMaxHeight()
+                .verticalScroll(rememberScrollState())
+                .padding(start = padH, end = padH, top = padTop, bottom = padBottom),
+        ) {
+            if (showBack) {
+                // .settings-mobile-back：窄屏没有左导航，用返回行代替
+                SettingsNavRow(
+                    svg = Glyph.chevronLeft,
+                    label = "返回设置",
+                    active = false,
+                    iconSize = 14.dp,
+                    onClick = onClose,
+                )
+                Spacer(Modifier.height(14.dp))
+            }
+
+            // .settings-page-heading h1 {font-size:22px; line-height:28px; font-weight:500} + margin-bottom:26px
+            Text(
+                "通用",
+                color = Tokens.Text,
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.padding(bottom = 26.dp),
+            )
+
+            // .settings-section-title {padding:2px 0 8px; font-size:11px; font-weight:600; letter-spacing:.04em}
+            SettingsSectionTitle("权限")
+
+            // 三行真值：Model / Reasoning effort / Approval
+            SettingsValueRow("模型", modelLabel)
+            SettingsValueRow("思考强度", effortLabel)
+            SettingsValueRow("审批", permissionLabel)
+
+            // 其余分组只保留 .settings-section-spaced 占位（不做业务）
+            SettingsSectionTitle("通知", spaced = true)
+            SettingsSectionTitle("外观", spaced = true)
+        }
+    }
+}
+
+/**
+ * .settings-section-title
+ * .settings-section-spaced {margin-top:28px}
+ */
+@Composable
+private fun SettingsSectionTitle(
+    text: String,
+    spaced: Boolean = false,
+) {
+    Text(
+        text,
+        color = Tokens.Faint,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = 0.44.sp,
+        modifier = Modifier.padding(top = if (spaced) 30.dp else 2.dp, bottom = 8.dp), // 28 + 2
+    )
+}
+
+/**
+ * .settings-row {display:flex; justify-content:space-between; gap:18px; padding:10px 0;
+ *                border-bottom:1px solid var(--app-border-default); font-size:12px}
+ * 任务给定高度 44dp（CSS 原 min-height:58px）。
+ * .settings-row:not(.settings-toggle-row)>span:last-child {max-width:45%; …; color:var(--app-text-secondary)}
+ */
+@Composable
+private fun SettingsValueRow(
+    label: String,
+    value: String,
+) {
+    BoxWithConstraints(
+        Modifier
+            .fillMaxWidth()
+            .height(44.dp)
+            .ruleBottom(Tokens.BorderStrong),
+    ) {
+        val valueMax = maxWidth * 0.45f
+        Row(
+            Modifier.fillMaxSize(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(18.dp),
+        ) {
+            Text(
+                label,
+                color = Tokens.Text,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium, // .settings-row strong {font-weight:560}
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                value,
+                color = Tokens.Muted,
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = valueMax),
+            )
+        }
+    }
+}
+
+/* ---------- 公共小件 ---------- */
+
+/** Compose Dialog 自带 window 遮罩；关掉它，遮罩色由调用方自己画（settings 要求透明）。 */
+@Composable
+private fun ClearDialogDim() {
+    val view = LocalView.current
+    DisposableEffect(view) {
+        val window = (view.parent as? DialogWindowProvider)?.window
+        window?.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+        window?.setDimAmount(0f)
+        onDispose { }
+    }
+}
+
+/** 子目录项：绝对路径原样用，否则拼到当前目录后。 */
+private fun childPath(base: String, entry: String): String {
+    val trimmed = entry.trimEnd('/')
+    if (trimmed.isEmpty()) return base.trimEnd('/')
+    if (trimmed.startsWith("/")) return trimmed
+    val root = base.trimEnd('/')
+    return if (root.isEmpty() || root == "/") "/$trimmed" else "$root/$trimmed"
+}
+
+/** .folder-item 的文本只有名字，路径型 entry 取最后一段。 */
+private fun entryLabel(entry: String): String =
+    entry.trimEnd('/').substringAfterLast('/').ifEmpty { entry }
+
+private data class SettingsNavItem(
+    val id: String,
+    val label: String,
+    val svg: String,
+)
+
+/** index.html 的 .settings-nav-group，全部静态（点击只切高亮，不换内容）。 */
+private val SettingsNavGroups: List<Pair<String, List<SettingsNavItem>>> = listOf(
+    "个人" to listOf(
+        SettingsNavItem("general-settings", "通用", Svg.wrench),
+        SettingsNavItem("appearance", "外观", Glyph.monitor),
+        SettingsNavItem("agent", "配置", Svg.terminal),
+        SettingsNavItem("profile", "个人资料", Glyph.userRound),
+        SettingsNavItem("keyboard-shortcuts", "键盘快捷键", Svg.command),
+    ),
+    "集成" to listOf(
+        SettingsNavItem("plugins-settings", "插件", Svg.wrench),
+        SettingsNavItem("skills-settings", "技能", Glyph.file),
+        SettingsNavItem("browser-use", "浏览器", Glyph.globe),
+        SettingsNavItem("computer-use", "电脑操作", Glyph.monitor),
+    ),
+    "编程" to listOf(
+        SettingsNavItem("connections", "连接", Glyph.monitor),
+        SettingsNavItem("cloud-settings", "云端偏好设置", Glyph.globe),
+        SettingsNavItem("cloud-environments", "云端环境", Glyph.globe),
+        SettingsNavItem("code-review", "代码审阅", Svg.fileDiff),
+        SettingsNavItem("git-settings", "Git", Glyph.gitBranch),
+        SettingsNavItem("hooks-settings", "钩子", Svg.wrench),
+        SettingsNavItem("worktrees", "工作树", Glyph.list),
+    ),
+    "已归档" to listOf(
+        SettingsNavItem("data-controls", "已归档的对话", Glyph.list),
+    ),
+)
