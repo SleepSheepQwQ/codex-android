@@ -94,17 +94,21 @@ fun ChatScreen(vm: ChatViewModel = viewModel()) {
                         )
                     }
                 }
-                items(state.blocks, key = { it.key }) { block ->
-                    when (block) {
-                        is Block.User -> UserBubble(block)
-                        is Block.Agent -> AgentText(block)
-                        is Block.Think -> ThinkCard(block)
-                        is Block.Tool -> ToolCard(block)
-                        is Block.Ask -> ApprovalCard(
-                            block = block,
-                            onDecision = { id, decision -> vm.respond(id, decision) },
-                            onAnswer = { id, answers -> vm.answer(id, answers) },
-                        )
+                val rows = remember(state.blocks) { groupRows(state.blocks) }
+                items(rows, key = { rowKey(it) }) { row ->
+                    when (row) {
+                        is StreamRow.One -> when (val block = row.block) {
+                            is Block.User -> UserBubble(block)
+                            is Block.Agent -> AgentText(block)
+                            is Block.Think -> ThinkCard(block)
+                            is Block.Tool -> ToolCard(block)
+                            is Block.Ask -> ApprovalCard(
+                                block = block,
+                                onDecision = { id, decision -> vm.respond(id, decision) },
+                                onAnswer = { id, answers -> vm.answer(id, answers) },
+                            )
+                        }
+                        is StreamRow.Tools -> ToolsGroup(row.items, row.key)
                     }
                 }
             }
@@ -276,4 +280,95 @@ private fun EmptyState(connected: Boolean, onPick: (String) -> Unit) {
             )
         }
     }
+}
+
+/** 渲染行：单个块，或连续多个工具块合并的一组（对应 webui 的 activity-group）。 */
+private sealed interface StreamRow {
+    data class One(val block: Block) : StreamRow
+    data class Tools(val key: String, val items: List<Block.Tool>) : StreamRow
+}
+
+private fun rowKey(row: StreamRow): String = when (row) {
+    is StreamRow.One -> row.block.key
+    is StreamRow.Tools -> row.key
+}
+
+private fun groupRows(blocks: List<Block>): List<StreamRow> {
+    val out = mutableListOf<StreamRow>()
+    val run = mutableListOf<Block.Tool>()
+    fun flush() {
+        if (run.isEmpty()) return
+        if (run.size == 1) {
+            out += StreamRow.One(run[0])
+        } else {
+            out += StreamRow.Tools("group-" + run.first().key, run.toList())
+        }
+        run.clear()
+    }
+    for (block in blocks) {
+        if (block is Block.Tool) run += block else { flush(); out += StreamRow.One(block) }
+    }
+    flush()
+    return out
+}
+
+/** 连续工具调用的折叠组：组头聚合文案，多于一条默认收起（与 webui 一致）。 */
+@Composable
+private fun ToolsGroup(items: List<Block.Tool>, groupKey: String) {
+    var open by remember(groupKey) { mutableStateOf(false) }
+    val running = items.any { it.status == "running" || it.status == "inProgress" }
+
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .background(Tokens.Surface),
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable { open = !open }
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier
+                    .size(6.dp)
+                    .clip(CircleShape)
+                    .background(if (running) Tokens.Accent else Tokens.Success)
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                summaryOf(items),
+                color = Tokens.TextPrimary,
+                fontSize = 14.sp,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                if (open) "收起" else "${items.size} 步",
+                color = Tokens.TextTertiary,
+                fontSize = 12.sp,
+            )
+        }
+        if (open) {
+            Column(
+                Modifier.padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                items.forEach { ToolCard(it) }
+            }
+        }
+    }
+}
+
+private fun summaryOf(items: List<Block.Tool>): String {
+    val shells = items.count { it.title == "Shell" }
+    val edits = items.count { it.title == "编辑文件" }
+    val others = items.size - shells - edits
+    val parts = buildList {
+        if (shells > 0) add("运行 $shells 条命令")
+        if (edits > 0) add("编辑 $edits 个文件")
+        if (others > 0) add("$others 个操作")
+    }
+    return if (parts.isEmpty()) "工具调用" else parts.joinToString(" · ")
 }
