@@ -1,6 +1,8 @@
 package dev.codex.ui
 
-import androidx.lifecycle.ViewModel
+import android.app.Application
+import android.content.Context
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.codex.ui.codex.CodexClient
 import dev.codex.ui.codex.CodexEvent
@@ -151,10 +153,18 @@ data class UiState(
     val busy: Boolean get() = turnId != null
 }
 
-class ChatViewModel : ViewModel() {
+class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private val client = CodexClient("ws://127.0.0.1:8765")
     private val sendMutex = Mutex()
-    private val _state = MutableStateFlow(UiState())
+    private val preferences = application.getSharedPreferences(
+        "codex_ui_state",
+        Context.MODE_PRIVATE,
+    )
+    private val initialPermission = preferences
+        .getString("permission_mode", "default")
+        ?.takeIf { saved -> PermissionModes.any { it.id == saved } }
+        ?: "default"
+    private val _state = MutableStateFlow(UiState(permission = initialPermission))
     val state: StateFlow<UiState> = _state.asStateFlow()
 
     private var localSeq = 0
@@ -758,6 +768,8 @@ class ChatViewModel : ViewModel() {
     }
 
     fun choosePermission(id: String) {
+        if (PermissionModes.none { it.id == id }) return
+        preferences.edit().putString("permission_mode", id).apply()
         update { it.copy(permission = id) }
     }
 
@@ -864,7 +876,7 @@ class ChatViewModel : ViewModel() {
         }
     }
 
-    fun respond(requestId: Int, decision: String) {
+    fun respond(requestId: Int, decision: String): Boolean {
         val ask = _state.value.blocks.firstOrNull {
             it is Block.Ask && it.requestId == requestId
         } as? Block.Ask
@@ -873,8 +885,12 @@ class ChatViewModel : ViewModel() {
         } else {
             approvalResult(ask, decision)
         }
-        client.respond(requestId, result)
+        if (!client.respond(requestId, result)) {
+            update { it.copy(error = "审批发送失败，请重试") }
+            return false
+        }
         markAskDone(requestId)
+        return true
     }
 
     private fun approvalResult(ask: Block.Ask, decision: String): JsonObject {
@@ -935,8 +951,7 @@ class ChatViewModel : ViewModel() {
                 }
             })
         }
-        client.respond(requestId, payload)
-        markAskDone(requestId)
+        if (client.respond(requestId, payload)) markAskDone(requestId)
     }
 
     private fun markAskDone(requestId: Int) {

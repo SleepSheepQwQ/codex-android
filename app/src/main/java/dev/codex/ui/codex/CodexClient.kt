@@ -147,17 +147,18 @@ class CodexClient(private val url: String) {
         }
     }
 
-    fun respond(id: Int, result: JsonObject) {
+    fun respond(id: Int, result: JsonObject): Boolean {
         // 与 codex-webui/server.ts 的 sendRaw({ id, result }) 保持一致：
         // codex app-server 接受不带 jsonrpc 字段的 response。
-        socket?.send(
+        val sent = socket?.send(
             JsonObject(
                 mapOf(
                     "id" to JsonPrimitive(id),
                     "result" to result,
                 )
             ).toString()
-        )
+        ) == true
+        return connected && sent
     }
 
     fun close() {

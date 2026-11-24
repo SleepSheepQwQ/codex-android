@@ -86,7 +86,7 @@ fun WebuiApp(
     onPickEffort: (String) -> Unit,
     onPickPermission: (String) -> Unit,
     onOpenThreads: () -> Unit,
-    onDecision: (Int, String) -> Unit = { _, _ -> },
+    onDecision: (Int, String) -> Boolean = { _, _ -> false },
     onFolderPicked: (String) -> Unit = {},
     permission: String = "ask",
     effort: String? = null,
@@ -195,7 +195,9 @@ fun WebuiApp(
             Box(Modifier.weight(1f)) {
                 WebuiConversation(
                     blocks = blocks,
-                    onDecision = { id, d -> toastText = "审批回应：$d"; onDecision(id, d) },
+                    onDecision = { id, d ->
+                        if (!onDecision(id, d)) toastText = "审批发送失败，请重试"
+                    },
                     modifier = Modifier.fillMaxSize(),
                 )
             }
