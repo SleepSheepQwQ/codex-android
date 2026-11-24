@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.codex.ui.Block
 import dev.codex.ui.ui.Tokens
+import dev.codex.ui.ui.canvas.panel
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -76,8 +77,7 @@ fun UserBubble(block: Block.User) {
             lineHeight = Tokens.LineBody,
             modifier = Modifier
                 .widthIn(max = 340.dp)
-                .border(Tokens.Stroke, Tokens.LineStrong)
-                .background(Tokens.Surface)
+                .panel(Tokens.Surface, Tokens.LineStrong)
                 .padding(horizontal = Tokens.CardPaddingH, vertical = Tokens.CardPaddingV),
         )
     }
@@ -105,11 +105,10 @@ fun AgentText(block: Block.Agent) {
 fun ThinkCard(block: Block.Think) {
     var open by remember(block.key) { mutableStateOf(false) }
 
-    Surface(
-        shape = RoundedCornerShape(Tokens.RadiusCard),
-        color = Tokens.Surface,
-        border = BorderStroke(1.dp, Tokens.Hairline),
-        modifier = Modifier.fillMaxWidth(),
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .panel(Tokens.Surface, Tokens.Line),
     ) {
         Column(
             modifier = Modifier.padding(
@@ -182,11 +181,10 @@ fun ToolCard(block: Block.Tool) {
     }
     val canExpand = !block.output.isNullOrBlank()
 
-    Surface(
-        shape = RoundedCornerShape(Tokens.RadiusCard),
-        color = Tokens.Surface,
-        border = BorderStroke(1.dp, Tokens.Hairline),
-        modifier = Modifier.fillMaxWidth(),
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .panel(Tokens.Surface, Tokens.Line),
     ) {
         Column(
             modifier = Modifier
@@ -273,11 +271,10 @@ fun ApprovalCard(
     val isFileChange = block.method.contains("fileChange")
     var answer by remember(block.key) { mutableStateOf("") }
 
-    Surface(
-        shape = RoundedCornerShape(Tokens.RadiusCard),
-        color = Tokens.Surface,
-        border = BorderStroke(1.dp, Tokens.Warning.copy(alpha = 0.35f)),
-        modifier = Modifier.fillMaxWidth(),
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .panel(Tokens.Surface, Tokens.Warning.copy(alpha = 0.35f)),
     ) {
         Column(
             modifier = Modifier.padding(
