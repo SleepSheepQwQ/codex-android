@@ -85,7 +85,8 @@ fun WebuiSidebar(
 
     val filtered = remember(threads, query) {
         if (query.isBlank()) threads
-        else threads.filter { it.title.contains(query, ignoreCase = true) || (it.model ?: "").contains(query, true) }
+        // renderThreads()：匹配 title 或 cwd
+        else threads.filter { it.title.contains(query, ignoreCase = true) || (it.cwd ?: "").contains(query, true) }
     }
 
     Box(

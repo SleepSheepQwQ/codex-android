@@ -586,6 +586,7 @@ private fun approvalView(block: Block.Ask): ApprovalView {
 /** .approval-card{border-radius:24px;background:var(--surface);border:0} */
 @Composable
 private fun ApprovalCard(block: Block.Ask, onDecision: (Int, String) -> Unit) {
+    var menuOpen by remember(block.key) { mutableStateOf(false) }
     val view = remember(block.key, block.params) { approvalView(block) }
 
     Column(
@@ -704,9 +705,54 @@ private fun ApprovalCard(block: Block.Ask, onDecision: (Int, String) -> Unit) {
         ) {
             view.leading?.let { ApprovalButton(it, faint = true) { onDecision(block.requestId, "accept") } }
             Spacer(Modifier.weight(1f))
-            view.scoped?.let { ApprovalButton(it) { onDecision(block.requestId, "acceptForSession") } }
+            // .approval-split{display:flex}：主按钮 + .approval-menu-toggle（28px，左侧 1px 分隔）
+            Row(Modifier.clip(CircleShape)) {
+                ApprovalButton(view.primary, primary = true) { onDecision(block.requestId, "accept") }
+                if (view.scoped != null) {
+                    Box(
+                        Modifier
+                            .height(28.dp)
+                            .width(28.dp)
+                            .background(Tokens.SendButtonBg)
+                            .clickable { menuOpen = !menuOpen },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        WebuiIcon(Svg.chevronDown, ApprovalPrimaryFg, 14.dp)
+                    }
+                }
+            }
             ApprovalButton(view.deny) { onDecision(block.requestId, "decline") }
-            ApprovalButton(view.primary, primary = true) { onDecision(block.requestId, "accept") }
+        }
+
+        // .approval-menu{right:0;bottom:38px;min-width:190px;padding:5px;radius:10px;bg:#292929}
+        if (menuOpen) {
+            view.scoped?.let { scoped ->
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                    contentAlignment = Alignment.CenterEnd,
+                ) {
+                    Box(
+                        Modifier
+                            .roundFrame(Tokens.BorderStrong, 10.dp)
+                            .background(Color(0xFF292929))
+                            .padding(5.dp)
+                    ) {
+                        Text(
+                            scoped,
+                            color = Tokens.Text,
+                            fontSize = 12.sp,
+                            modifier = Modifier
+                                .clickable {
+                                    menuOpen = false
+                                    onDecision(block.requestId, "acceptForSession")
+                                }
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                        )
+                    }
+                }
+            }
         }
     }
 }
