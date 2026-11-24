@@ -1,13 +1,12 @@
 package dev.codex.ui.ui.blocks
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -15,23 +14,24 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import dev.codex.ui.ui.canvas.Rule
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.codex.ui.ui.Tokens
+import dev.codex.ui.ui.canvas.Rule
 import dev.codex.ui.ui.canvas.panel
 
 /**
@@ -43,6 +43,15 @@ import dev.codex.ui.ui.canvas.panel
  *   行内：code / strong / em / del / link
  *
  * 不支持的（表格、图片、KaTeX）降级为纯文本，与 marked 的 tag 白名单一致。
+ *
+ * 垂直间距全部照抄 style.css 的 margin（px → dp 1:1），并按 CSS 的
+ * margin collapsing 折叠相邻块（取两者较大值）：
+ *   p          margin: 0 0 11px          (.6875rem)
+ *   pre        margin-block: 14px
+ *   h1..h6     margin: 20px 0 10px
+ *   blockquote margin: 0 0 8px
+ *   hr         margin: 28px 0            (+ hr + * { margin-top: 0 })
+ *   ul/ol      margin: 0                 (li + li { margin-top: 8px })
  */
 private sealed interface MdBlock {
     data class Paragraph(val text: String) : MdBlock
@@ -58,6 +67,49 @@ private val ulLine = Regex("^(\\s*)[-*+]\\s+(.*)$")
 private val olLine = Regex("^(\\s*)(\\d+)[.)]\\s+(.*)$")
 private val hrLine = Regex("^\\s{0,3}([-*_])\\1{2,}\\s*$")
 private val quoteLine = Regex("^\\s*>\\s?(.*)$")
+
+/* ---------- CSS margin 表（px → dp，1:1） ---------- */
+
+private fun MdBlock.marginTop(): Dp = when (this) {
+    is MdBlock.Paragraph -> 0.dp      // .message-text p { margin: 0 0 .6875rem }
+    is MdBlock.Code -> 14.dp          // .message-text pre { margin-block: 14px }
+    is MdBlock.Heading -> 20.dp       // h* { margin: 20px 0 10px }
+    is MdBlock.ListItem -> 0.dp       // ul/ol { margin: 0 }
+    is MdBlock.Quote -> 0.dp          // blockquote { margin: 0 0 8px }
+    MdBlock.Rule -> 28.dp             // hr { margin: 28px 0 }
+}
+
+private fun MdBlock.marginBottom(): Dp = when (this) {
+    is MdBlock.Paragraph -> 11.dp
+    is MdBlock.Code -> 14.dp
+    is MdBlock.Heading -> 10.dp
+    is MdBlock.ListItem -> 0.dp
+    is MdBlock.Quote -> 8.dp
+    MdBlock.Rule -> 0.dp
+}
+
+/**
+ * CSS 相邻 margin 会折叠成 max(a,b)；`hr + *` 额外把下一个块的 margin-top 归零。
+ * `li + li` 是同级选择器，固定 8px，不参与折叠。
+ */
+private fun withMargins(blocks: List<MdBlock>): List<Pair<MdBlock, Dp>> {
+    val out = ArrayList<Pair<MdBlock, Dp>>(blocks.size)
+    for (i in blocks.indices) {
+        val cur = blocks[i]
+        val top = when {
+            i == 0 -> 0.dp                                   // > *:first-child { margin-top: 0 }
+            blocks[i - 1] is MdBlock.Rule -> 0.dp            // .message-text hr + *
+            cur is MdBlock.ListItem && blocks[i - 1] is MdBlock.ListItem -> 8.dp   // li + li
+            // > p:has(+ul), > p:has(+ol) { margin-bottom: .625rem }
+            cur is MdBlock.ListItem && blocks[i - 1] is MdBlock.Paragraph -> 10.dp
+            // > ul + p, > ol + p { margin-top: 1rem }
+            cur is MdBlock.Paragraph && blocks[i - 1] is MdBlock.ListItem -> 16.dp
+            else -> maxOf(blocks[i - 1].marginBottom(), cur.marginTop())
+        }
+        out += cur to top
+    }
+    return out
+}
 
 private fun parseBlocks(raw: String): List<MdBlock> {
     val out = mutableListOf<MdBlock>()
@@ -155,17 +207,17 @@ private fun parseBlocks(raw: String): List<MdBlock> {
 @Composable
 fun MarkdownBody(text: String) {
     val blocks = remember(text) { parseBlocks(text) }
-    Column(
-        Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        for (block in blocks) {
+    val rows = remember(blocks) { withMargins(blocks) }
+
+    Column(Modifier.fillMaxWidth()) {
+        for ((block, top) in rows) {
+            if (top > 0.dp) Spacer(Modifier.height(top))
             when (block) {
                 is MdBlock.Paragraph -> Text(
                     text = inline(block.text),
-                    color = Tokens.TextPrimary,
-                    fontSize = 15.sp,
-                    lineHeight = 22.sp,
+                    color = Tokens.Text,
+                    fontSize = Tokens.FontBody,
+                    lineHeight = Tokens.LineBody,
                     modifier = Modifier.fillMaxWidth(),
                 )
 
@@ -173,38 +225,46 @@ fun MarkdownBody(text: String) {
 
                 is MdBlock.Heading -> Text(
                     text = inline(block.text),
-                    color = Tokens.TextPrimary,
-                    fontWeight = FontWeight.SemiBold,
+                    color = Tokens.Text,
+                    fontWeight = FontWeight.SemiBold, // font-weight: 600
                     fontSize = when (block.level) {
-                        1 -> 21.sp
-                        2 -> 19.sp
-                        3 -> 17.sp
-                        else -> 16.sp
+                        1 -> 24.sp                    // h1 { font-size: 24px }
+                        2 -> 20.sp                    // h2 { font-size: 20px }
+                        3, 4 -> 17.sp                 // h3,h4 { font-size: 17px }
+                        else -> 15.sp                 // h5,h6 { font-size: 15px }
                     },
-                    lineHeight = 28.sp,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 4.dp),
+                    lineHeight = when (block.level) {
+                        1 -> 30.sp                    // line-height: 1.25
+                        2 -> 25.sp
+                        3, 4 -> 22.sp                 // h3,h4 { line-height: 22px }
+                        else -> 20.sp                 // h5,h6 { line-height: 20px }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
                 )
 
-                is MdBlock.ListItem -> Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(start = 4.dp),
-                ) {
+                is MdBlock.ListItem -> Row(Modifier.fillMaxWidth()) {
                     Text(
-                        if (block.ordered) "${block.number}." else "•",
-                        color = Tokens.TextSecondary,
-                        fontSize = 15.sp,
-                        lineHeight = 22.sp,
-                        modifier = Modifier.width(22.dp),
+                        text = if (block.ordered) "${block.number}." else "•",
+                        color = Tokens.Text,
+                        fontSize = Tokens.FontBody,
+                        lineHeight = Tokens.LineBody,
+                        maxLines = 1,
+                        softWrap = false,
+                        textAlign = TextAlign.End,
+                        // ul/ol { padding-inline-start: 1.3125rem } = 21px
+                        modifier = Modifier
+                            .width(21.dp)
+                            .padding(end = 5.dp),
                     )
                     Text(
                         text = inline(block.text),
-                        color = Tokens.TextPrimary,
-                        fontSize = 15.sp,
-                        lineHeight = 22.sp,
-                        modifier = Modifier.fillMaxWidth(),
+                        color = Tokens.Text,
+                        fontSize = Tokens.FontBody,
+                        lineHeight = Tokens.LineBody,
+                        // li { padding-inline-start: .125rem } = 2px
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(start = 2.dp),
                     )
                 }
 
@@ -212,64 +272,65 @@ fun MarkdownBody(text: String) {
                     Modifier
                         .fillMaxWidth()
                         .height(IntrinsicSize.Min)
-                        .padding(vertical = 2.dp),
+                        // blockquote { padding: 8px 0 8px 24px }
+                        .padding(vertical = 8.dp),
                 ) {
                     Box(
                         Modifier
-                            .width(2.dp)
+                            .width(4.dp)
                             .fillMaxHeight()
-                            .background(Tokens.HairlineStrong)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(Tokens.BorderStrong),
                     )
+                    Spacer(Modifier.width(20.dp)) // 24px padding-left 扣掉 4px 竖条
                     Text(
                         text = inline(block.text),
-                        color = Tokens.TextSecondary,
-                        fontSize = 15.sp,
-                        lineHeight = 22.sp,
-                        fontStyle = FontStyle.Italic,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 10.dp),
+                        color = Tokens.Text,
+                        fontSize = Tokens.FontBody,
+                        lineHeight = Tokens.LineQuote, // line-height: 24px
+                        modifier = Modifier.weight(1f),
                     )
                 }
 
-                MdBlock.Rule -> Rule(color = Tokens.Hairline)
+                MdBlock.Rule -> Rule(color = Tokens.BorderStrong)
             }
         }
     }
 }
 
+/**
+ * .message-text pre:
+ *   padding: 12px 14px; border: 1px solid var(--border); border-radius: 9px; background: #111
+ *   pre code: font: 12px/20px var(--mono); color: inherit
+ * webui 不在代码块上渲染语言标签（rendering.js 只写 class="language-x"），这里也不画。
+ */
 @Composable
 private fun CodeFence(block: MdBlock.Code) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .panel(Color(0xFF131316), Tokens.LineStrong),
+            .clip(RoundedCornerShape(Tokens.RadiusCode))
+            .panel(Tokens.CodeBg, Tokens.Border)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
-        Column {
-            if (block.lang.isNotBlank()) {
-                Text(
-                    block.lang,
-                    color = Tokens.TextTertiary,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 11.sp,
-                    modifier = Modifier.padding(start = 14.dp, top = 8.dp),
-                )
-            }
-            Text(
-                text = block.body.ifBlank { " " },
-                fontFamily = FontFamily.Monospace,
-                fontSize = 12.5.sp,
-                lineHeight = 19.sp,
-                color = Color(0xFFD7D7D2),
-                modifier = Modifier
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-            )
-        }
+        Text(
+            text = block.body.ifBlank { " " },
+            fontFamily = FontFamily.Monospace,
+            fontSize = Tokens.FontCode,     // 12sp
+            lineHeight = Tokens.LineCode,   // 20sp
+            color = Tokens.Text,
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+        )
     }
 }
 
-/** 行内：`code` / **strong** / *em* / ~~del~~ / [text](url)。 */
+/**
+ * 行内：`code` / **strong** / *em* / ~~del~~ / [text](url)。
+ *
+ * CSS .message-text code 是 12px 等宽 + padding 1px 6px + radius 6px。
+ * Compose 的 AnnotatedString 只能给 span 上色/换字体，画不出 span 级的内边距与圆角，
+ * 这里保留字号（12sp）与底色（--app-hover），内边距/圆角由外层排版近似（见交付说明）。
+ */
 private fun inline(raw: String): AnnotatedString = buildAnnotatedString {
     var i = 0
     while (i < raw.length) {
@@ -281,9 +342,9 @@ private fun inline(raw: String): AnnotatedString = buildAnnotatedString {
                 pushStyle(
                     SpanStyle(
                         fontFamily = FontFamily.Monospace,
-                        background = Tokens.SurfaceHigh,
-                        color = Tokens.Accent,
-                        fontSize = 14.sp,
+                        background = Tokens.Hover,
+                        color = Tokens.Text,
+                        fontSize = Tokens.FontCode, // font-size: .92em ≈ 12px
                     )
                 )
                 append(raw.substring(i + 1, end))
@@ -296,7 +357,8 @@ private fun inline(raw: String): AnnotatedString = buildAnnotatedString {
         if (c == '*' && i + 1 < raw.length && raw[i + 1] == '*') {
             val end = raw.indexOf("**", i + 2)
             if (end > i) {
-                pushStyle(SpanStyle(fontWeight = FontWeight.SemiBold))
+                // <strong> 的浏览器默认值是 bolder → 700
+                pushStyle(SpanStyle(fontWeight = FontWeight.Bold))
                 append(raw.substring(i + 2, end))
                 pop()
                 i = end + 2
@@ -332,12 +394,8 @@ private fun inline(raw: String): AnnotatedString = buildAnnotatedString {
                 val urlEnd = raw.indexOf(')', close + 2)
                 if (urlEnd > close) {
                     val label = raw.substring(i + 1, close)
-                    pushStyle(
-                        SpanStyle(
-                            color = Color(0xFF9BB9E5),
-                            textDecoration = TextDecoration.Underline,
-                        )
-                    )
+                    // .message-text a { color: var(--app-link); text-decoration: none }
+                    pushStyle(SpanStyle(color = Tokens.Link))
                     append(label)
                     pop()
                     i = urlEnd + 1

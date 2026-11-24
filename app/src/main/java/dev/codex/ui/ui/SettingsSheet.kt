@@ -94,7 +94,7 @@ fun SettingsSheet(
                 Text(
                     text = "设置",
                     color = Tokens.TextPrimary,
-                    fontSize = Tokens.FontTitle,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
                 val closeInteraction = remember { MutableInteractionSource() }
@@ -183,7 +183,7 @@ fun SettingsSheet(
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(Tokens.RadiusCard))
+                    .clip(RoundedCornerShape(Tokens.RadiusRow))
                     .background(Tokens.SurfaceHigh)
                     .padding(
                         horizontal = Tokens.CardPaddingH,
@@ -310,7 +310,7 @@ private fun SheetButton(
         Modifier
             .fillMaxWidth()
             .height(48.dp)
-            .clip(RoundedCornerShape(Tokens.RadiusCard))
+            .clip(RoundedCornerShape(Tokens.RadiusRow))
             .background(Tokens.SurfaceHigh)
             .clickable(
                 interactionSource = interaction,

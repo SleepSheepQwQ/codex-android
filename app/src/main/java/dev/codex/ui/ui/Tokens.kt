@@ -5,88 +5,137 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * 结构化设计系统（Swiss / terminal 风格）。
+ * 从 codex-webui/public/style.css 直接翻译的令牌。
+ * 取值来源：@media(prefers-color-scheme:dark) 的 --app-* 变量 + 移动端 max-width:720px 覆盖。
  *
- * 三条数学规则，所有数值都从它们派生：
- *   1. 网格：一切间距是 4dp 的整数倍。
- *   2. 字号：base 13sp × 1.2^k → 11 / 13 / 15 / 18 / 22。
- *   3. 行高：字号 + 8（沿用 webui 的 `line-height = font-size + 8`）。
- *
- * 视觉上只用三样东西：底色、1dp 线条、等宽字。没有渐变、没有阴影、没有大圆角。
- * 层级靠「线」和「缩进」表达，不靠色块堆叠。
+ * 不做任何"设计改动"，CSS 写多少就是多少。
  */
 object Tokens {
 
-    /* ---------------- 颜色：4 层灰 + 1 强调 ---------------- */
+    /* ---------- 颜色：--app-* 深色主题 ---------- */
 
-    val Bg = Color(0xFF0A0A0A)          // 页面
-    val Surface = Color(0xFF111111)     // 卡片 / 面板
-    val SurfaceHigh = Color(0xFF171717) // 选中行 / 代码块
-    val Line = Color(0xFF222222)        // 常规分隔线
-    val LineStrong = Color(0xFF333333)  // 卡片边框 / 重点分隔
+    val Bg = Color(0xFF181818)            // --app-main
+    val Sidebar = Color(0xFF202020)       // --app-sidebar
+    val Surface = Color(0xFF242424)       // --app-input / --surface
+    val SurfaceHigh = Color(0xFF2B2B2B)   // --surface-raised
+    val SurfaceHover = Color(0xFF303030)  // --surface-hover
+    val Hover = Color(0x0EFFFFFF)         // rgba(255,255,255,.055)
+    val Border = Color(0x0EFFFFFF)        // --app-border
+    val BorderStrong = Color(0x16FFFFFF)  // --app-border-default (.085)
+    val Fog = Color(0x06FFFFFF)           // --app-fog (.025)
 
-    val TextPrimary = Color(0xFFE6E6E6)   // 对 Bg 14.6:1
-    val TextSecondary = Color(0xFF9A9A9A) // 6.4:1
-    val TextTertiary = Color(0xFF7A7A7A)  // 4.6:1（仅元数据，刚好过 AA）
+    val Text = Color(0xFFF2F2F2)          // --app-text
+    val TextStrong = Color(0xFFFFFFFF)
+    val Muted = Color(0xFFAAAAAA)         // --muted
+    val Faint = Color(0xFF737373)         // --faint
 
-    val Accent = Color(0xFF7A9EFF)
-    val Success = Color(0xFF4ADE80)
-    val Warning = Color(0xFFF5A524)
-    val Danger = Color(0xFFF87171)
+    val Accent = Color(0xFFE7E7E7)
+    val Link = Color(0xFF9BB9E5)          // --app-link
+    val Success = Color(0xFF75AD8C)       // --app-success
+    val Warning = Color(0xFFD7A95E)
+    val Danger = Color(0xFFD17770)        // --app-danger
 
-    /* ---------------- 形状：直角 ---------------- */
+    /** 代码块底（.message-text pre 的 #111）。 */
+    val CodeBg = Color(0xFF111111)
+    /** 用户消息底：color-mix(--app-text 5%, transparent)。 */
+    val UserBubbleBg = Color(0x0DF2F2F2)
+    /** 审批命令底（.approval-command code 的 #151515）。 */
+    val CommandBg = Color(0xFF151515)
+    /** 发送按钮（.send-button 的 #ececec）。 */
+    val SendButtonBg = Color(0xFFECECEC)
 
-    val RadiusBubble = 2.dp   // 仅用户消息保留 2dp，避免与卡片混淆
-    val RadiusBubbleTail = 0.dp
-    val RadiusCard = 0.dp
-    val RadiusChip = 2.dp
-    val RadiusField = 2.dp
-    val RadiusSheet = 0.dp
+    /* ---------- 字号：CSS px 直译 ---------- */
 
-    /* ---------------- 间距：4 的倍数 ---------------- */
+    val FontBody = 13.sp        // --codex-chat-font-size
+    val FontCode = 12.sp        // --codex-chat-code-font-size
+    val FontComposer = 14.sp    // .composer textarea
+    val FontRow = 14.sp         // .sidebar-row / .thread-name（覆盖后）
+    val FontTitle = 11.sp       // .activity-summary
+    val FontMeta = 10.5.sp      // .activity-name / .assistant-header
+    val FontTiny = 9.5.sp       // .activity-detail / .context-label
+    val FontCaption = 9.sp      // .composer-caption
+    val FontH1 = 24.sp
+    val FontH2 = 20.sp
+    val FontH3 = 17.sp
+    val FontH5 = 15.sp
 
+    /* ---------- 行高 ---------- */
+
+    val LineBody = 21.sp        // calc(13px + 8px)
+    val LineCode = 20.sp        // 12px/20px
+    val LineComposer = 20.sp    // 14 * 1.45
+    val LineH3 = 22.sp
+    val LineH5 = 20.sp
+    val LineQuote = 24.sp
+
+    /* ---------- 圆角 ---------- */
+
+    val RadiusUserBubble = 16.dp   // .user-message
+    val RadiusComposer = 18.dp     // .composer
+    val RadiusCode = 9.dp          // .message-text pre
+    val RadiusRow = 7.dp           // .activity-item
+    val RadiusButton = 8.dp        // .utility-button / .select-button
+    val RadiusSidebarRow = 10.dp   // .sidebar-row / .thread-item
+    val RadiusApproval = 24.dp     // .approval-card
+    val RadiusPill = 9999.dp       // .approval-actions button
+
+    /* ---------- 间距：移动端 media query ---------- */
+
+    val ConversationPadH = 13.dp   // .conversation padding 22px 13px 18px
+    val ConversationPadTop = 22.dp
+    val ConversationPadBottom = 18.dp
+    val ItemGap = 16.dp           // --conversation-item-gap
+    val GroupGap = 4.dp           // --conversation-grouped-item-gap
+
+    /* ---------- 高度 ---------- */
+
+    val TopbarH = 46.dp
+    val RowH = 30.dp
+    val ActivityH = 34.dp
+    val ComposerFooterH = 43.dp
+    val ButtonH = 30.dp
+    val SendButton = 32.dp
+    val IconButton = 32.dp
+    val ComposerMinH = 54.dp
+
+    /* ---------- 兼容别名（旧组件仍引用这些名字） ---------- */
+
+    val TextPrimary = Text
+    val TextSecondary = Muted
+    val TextTertiary = Faint
+    val Line = Border
+    val LineStrong = BorderStrong
+    val Hairline = Border
+    val HairlineStrong = BorderStrong
+    val Stroke = 1.dp
+    val RuleThick = 2.dp
+    val AccentViolet = Link
+
+    val FontSmall = 13.sp
+    val FontMicro = 9.5.sp
+    val LineSmall = 20.sp
+    val LineMeta = 14.sp
+
+    val RadiusCard = 9.dp
+    val RadiusChip = 7.dp
+    val RadiusBubble = 16.dp
+    val RadiusBubbleTail = 16.dp
+    val RadiusField = 8.dp
+    val RadiusSheet = 12.dp
+
+    val ScreenPadding = 13.dp
+    val BlockGap = 16.dp
+    val CardPaddingH = 12.dp
+    val CardPaddingV = 10.dp
     val S1 = 4.dp
     val S2 = 8.dp
     val S3 = 12.dp
     val S4 = 16.dp
     val S6 = 24.dp
     val S8 = 32.dp
-
-    val ScreenPadding = 16.dp
-    val BlockGap = 8.dp
-    val CardPaddingH = 12.dp
-    val CardPaddingV = 10.dp
-    val RowHeight = 32.dp      // 列表行 / 卡头统一高度
-
-    /* ---------------- 字号：13 × 1.2^k ---------------- */
-
-    val FontMicro = 11.sp   // 极小元数据
-    val FontMeta = 12.sp    // 元数据（时间、状态、路径）
-    val FontSmall = 13.sp   // 次要正文
-    val FontBody = 15.sp    // 正文
-    val FontTitle = 18.sp   // 区块标题
-    val FontDisplay = 22.sp // 页面标题
-
-    /* ---------------- 行高：字号 + 8 ---------------- */
-
-    val LineMicro = 19.sp
-    val LineMeta = 20.sp
-    val LineSmall = 21.sp
-    val LineBody = 23.sp
-    val LineTitle = 26.sp
-    val LineDisplay = 30.sp
-
-    /* ---------------- 线：颜色与宽度分开 ---------------- */
-
-    /** 线宽（Dp）。颜色见上方 Line / LineStrong。 */
-    val Stroke = 1.dp
-    val RuleThick = 2.dp   // 左侧竖线（引用 / 用户消息）
-
-    /* ---------------- 兼容别名（旧引用） ---------------- */
-
-    val Hairline = Line
-    val HairlineStrong = LineStrong
-    val AccentViolet = Color(0xFF9E7BFF)
     val FontBodyLine = LineBody
     val FontSmallLine = LineSmall
+    val FontDisplay = 22.sp
+    val LineDisplay = 30.sp
+    val FontTitleLarge = 22.sp
 }

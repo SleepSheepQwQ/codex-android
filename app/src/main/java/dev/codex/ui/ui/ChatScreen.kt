@@ -1,6 +1,8 @@
 package dev.codex.ui.ui
 
 import androidx.compose.foundation.background
+import dev.codex.ui.ui.canvas.ruleBottom
+import dev.codex.ui.ui.canvas.ruleTop
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -71,8 +73,8 @@ fun ChatScreen(vm: ChatViewModel = viewModel()) {
         (tail as? Block.Agent)?.text?.length,
         (tail as? Block.Think)?.text?.length,
     ) {
-        if (state.blocks.isNotEmpty()) {
-            listState.scrollToItem(state.blocks.lastIndex)
+        if (rows.isNotEmpty()) {
+            listState.scrollToItem(rows.lastIndex)
         }
     }
 
@@ -87,7 +89,12 @@ fun ChatScreen(vm: ChatViewModel = viewModel()) {
             LazyColumn(
                 state = listState,
                 modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 10.dp),
+                contentPadding = PaddingValues(
+                    start = Tokens.ConversationPadH,
+                    end = Tokens.ConversationPadH,
+                    top = Tokens.ConversationPadTop,
+                    bottom = Tokens.ConversationPadBottom,
+                ),
                 verticalArrangement = Arrangement.spacedBy(Tokens.BlockGap),
             ) {
                 if (state.blocks.isEmpty()) {
@@ -120,7 +127,7 @@ fun ChatScreen(vm: ChatViewModel = viewModel()) {
                 Text(
                     message,
                     color = Tokens.Danger,
-                    fontSize = 12.5.sp,
+                    fontSize = 12.sp,
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { vm.clearError() }
@@ -195,52 +202,77 @@ fun ChatScreen(vm: ChatViewModel = viewModel()) {
 
 @Composable
 private fun TopBar(state: UiState, onThreads: () -> Unit, onMenu: () -> Unit) {
+    // .topbar{height:46px;border-bottom:1px solid var(--app-border)} + 手机 padding-left:14px
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+            .height(Tokens.TopbarH)
+            .background(Tokens.Bg)
+            .ruleBottom(Tokens.Border),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = onThreads) {
+        Box(
+            Modifier
+                .size(Tokens.IconButton)
+                .clip(RoundedCornerShape(Tokens.RadiusButton))
+                .clickable(onClick = onThreads),
+            contentAlignment = Alignment.Center,
+        ) {
             Icon(
                 Icons.AutoMirrored.Filled.List,
                 contentDescription = "会话列表",
-                tint = Tokens.TextSecondary,
+                tint = Tokens.Muted,
+                modifier = Modifier.size(18.dp),
             )
         }
         Box(
             Modifier
-                .size(8.dp)
+                .padding(start = 4.dp)
+                .size(6.dp)
                 .clip(CircleShape)
                 .background(
                     when {
                         !state.connected -> Tokens.Danger
-                        state.busy -> Tokens.Accent
+                        state.busy -> Tokens.Warning
                         else -> Tokens.Success
                     }
                 )
         )
-        Spacer(Modifier.width(9.dp))
-        Column(Modifier.weight(1f)) {
+        Spacer(Modifier.width(8.dp))
+        Column(
+            Modifier
+                .weight(1f)
+                .padding(end = 8.dp)
+        ) {
             Text(
                 "Codex",
-                color = Tokens.TextPrimary,
-                fontSize = 16.sp,
+                color = Tokens.Text,
+                fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             Text(
                 state.status,
-                color = Tokens.TextSecondary,
-                fontSize = 11.5.sp,
+                color = Tokens.Faint,
+                fontSize = 10.sp,
+                fontFamily = FontFamily.Monospace,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        IconButton(onClick = onMenu) {
+        Box(
+            Modifier
+                .size(Tokens.IconButton)
+                .clip(RoundedCornerShape(Tokens.RadiusButton))
+                .clickable(onClick = onMenu),
+            contentAlignment = Alignment.Center,
+        ) {
             Icon(
                 Icons.Filled.MoreHoriz,
                 contentDescription = "设置",
-                tint = Tokens.TextSecondary,
+                tint = Tokens.Muted,
+                modifier = Modifier.size(18.dp),
             )
         }
     }
@@ -318,46 +350,47 @@ private fun groupRows(blocks: List<Block>): List<StreamRow> {
 /** 连续工具调用的折叠组：组头聚合文案，多于一条默认收起（与 webui 一致）。 */
 @Composable
 private fun ToolsGroup(items: List<Block.Tool>, groupKey: String) {
+    // .activity-group{margin-top:11px;border-top:1px solid var(--border)}
+    // .activity-summary{height:34px;gap:8px;font-size:11px;color:var(--muted)}
     var open by remember(groupKey) { mutableStateOf(false) }
     val running = items.any { it.status == "running" || it.status == "inProgress" }
 
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .background(Tokens.Surface),
+            .padding(top = 11.dp)
+            .ruleTop(Tokens.Border),
     ) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .clickable { open = !open }
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .height(Tokens.ActivityH)
+                .clickable { open = !open },
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
                 Modifier
                     .size(6.dp)
                     .clip(CircleShape)
-                    .background(if (running) Tokens.Accent else Tokens.Success)
+                    .background(if (running) Tokens.Warning else Tokens.Success)
             )
             Spacer(Modifier.width(8.dp))
             Text(
                 summaryOf(items),
-                color = Tokens.TextPrimary,
-                fontSize = 14.sp,
+                color = Tokens.Muted,
+                fontSize = Tokens.FontTitle,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
             Text(
-                if (open) "收起" else "${items.size} 步",
-                color = Tokens.TextTertiary,
-                fontSize = 12.sp,
+                if (open) "收起" else "${items.size} 项",
+                color = Tokens.Faint,
+                fontSize = Tokens.FontMeta,
             )
         }
         if (open) {
-            Column(
-                Modifier.padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
+            Column(Modifier.padding(top = 2.dp, bottom = 5.dp)) {
                 items.forEach { ToolCard(it) }
             }
         }

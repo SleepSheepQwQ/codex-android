@@ -1,33 +1,31 @@
 package dev.codex.ui.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material3.ExperimentalMaterial3Api
-import dev.codex.ui.ui.canvas.Rule
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,22 +34,39 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.codex.ui.ModelInfo
 import dev.codex.ui.PermissionModes
+import dev.codex.ui.ui.canvas.panel
 
 /**
- * 模型菜单。层级关系照 codex-webui 的 model menu，容器与选择控件照 hermes-relay 的
- * ConnectionSwitcherSheet（ModalBottomSheet + RadioButton + 点击即提交即关）。
+ * 模型菜单，取值逐条照 codex-webui 的 style.css：
  *
- *   main   标题「Reasoning」→ 推理强度逐行（radio）→ 分隔线 → 「Model 当前值 ›」
- *   models 标题「Model」+ 返回箭头 → 模型列表（名称 / id / radio）
+ *   .model-menu         border:1px solid var(--app-border-default);border-radius:12px;
+ *                       background:#292929;padding:6px;max-height:55vh（手机）
+ *   .model-menu-title-row  height:28px;padding:0 7px
+ *   .model-menu-title      font-size:11px;font-weight:500;color:var(--app-text-tertiary)
+ *   .model-menu-back       24×24;border-radius:6px;color:var(--app-text-secondary);icon 15px
+ *   .model-menu-separator  1px;margin:5px 3px;background:var(--app-border-default)
+ *   .model-option       gap:10px;padding:9px 10px;border-radius:8px
+ *   .model-option:hover/.selected  background:#353535
+ *   .model-option strong   font-size:12px;font-weight:600;color:var(--app-text-strong)
+ *   .model-option small    font-size:10px;color:var(--faint)
+ *   .model-check           color:var(--app-success)
  *
- * 只有需要浏览长列表的模型才下沉到第二层；推理强度因为只有 3–6 项，平铺在首层。
+ * 层级不变：main（Reasoning → Permission → Model ›）→ models（返回箭头 + 列表）。
+ * 数据与回调签名不变。
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ModelMenuSheet(
     visible: Boolean,
@@ -71,13 +86,41 @@ fun ModelMenuSheet(
 ) {
     if (!visible) return
     var view by remember { mutableStateOf("main") }
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
+    BackHandler { if (view == "models") view = "main" else onClose() }
+    val dismissSource = remember { MutableInteractionSource() }
+    val swallowSource = remember { MutableInteractionSource() }
 
-    ModalBottomSheet(onDismissRequest = onClose, sheetState = sheetState) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        // @media(max-width:720px){.model-menu{max-height:55vh}}
+        val menuMaxHeight = maxHeight * 0.55f
+
+        // 菜单外点击关闭
+        Box(
+            Modifier
+                .fillMaxSize()
+                .clickable(
+                    interactionSource = dismissSource,
+                    indication = null,
+                    onClick = onClose,
+                ),
+        ) { }
+
         Column(
             Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding(),
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(start = 8.dp, end = 8.dp, bottom = 8.dp)
+                .heightIn(max = menuMaxHeight)
+                .roundPanel(MenuBg, Tokens.BorderStrong, Tokens.RadiusSheet)
+                // 面板内部吃掉点击，避免点在 padding 上把自己的菜单关掉
+                .clickable(
+                    interactionSource = swallowSource,
+                    indication = null,
+                    onClick = {},
+                )
+                .padding(6.dp)
+                .verticalScroll(rememberScrollState()),
         ) {
             if (view == "main") {
                 MainView(
@@ -100,7 +143,6 @@ fun ModelMenuSheet(
                     onModel = { onModel(it); onClose() },
                 )
             }
-            Spacer(Modifier.height(8.dp))
         }
     }
 }
@@ -118,112 +160,74 @@ private fun MainView(
     onPermission: (String) -> Unit,
     onOpenModels: () -> Unit,
 ) {
-    SheetTitle("Reasoning")
+    MenuTitle("Reasoning")
 
     if (efforts.isEmpty()) {
         Text(
             "该模型没有推理强度选项",
-            color = Tokens.TextTertiary,
-            fontSize = Tokens.FontSmall,
-            modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+            color = Tokens.Faint,
+            fontSize = 10.sp,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
         )
     }
     efforts.forEach { value ->
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clickable { onEffort(value) }
-                .padding(horizontal = 16.dp, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            RadioButton(selected = value == effort, onClick = { onEffort(value) })
-            Text(
-                value,
-                color = Tokens.TextPrimary,
-                fontSize = Tokens.FontBody,
-                modifier = Modifier.padding(start = 8.dp),
-            )
-        }
+        MenuOption(
+            title = value,
+            detail = null,
+            selected = value == effort,
+            onClick = { onEffort(value) },
+        )
     }
 
-    Rule(
-        color = Tokens.Hairline,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-    )
+    MenuSeparator()
+    MenuTitle("Permission")
 
     // 权限档位：与 webui 的 permissionModes 一一对应，映射到 approvalPolicy / approvalsReviewer / sandbox
-    Text(
-        "Permission",
-        color = Tokens.TextSecondary,
-        fontSize = Tokens.FontSmall,
-        modifier = Modifier.padding(start = 24.dp, top = 4.dp, bottom = 2.dp),
-    )
     PermissionModes.forEach { mode ->
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clickable { onPermission(mode.id) }
-                .padding(horizontal = 16.dp, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            RadioButton(selected = mode.id == permission, onClick = { onPermission(mode.id) })
-            Column(Modifier.padding(start = 8.dp, top = 4.dp, bottom = 4.dp)) {
-                Text(mode.label, color = Tokens.TextPrimary, fontSize = Tokens.FontBody)
-                Text(mode.description, color = Tokens.TextTertiary, fontSize = Tokens.FontMeta)
-            }
-        }
+        MenuOption(
+            title = mode.label,
+            detail = mode.description,
+            selected = mode.id == permission,
+            onClick = { onPermission(mode.id) },
+        )
     }
 
-    Rule(
-        color = Tokens.Hairline,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-    )
+    MenuSeparator()
 
+    // 「Model 当前值 ›」入口（跳 models 视图）
     Row(
         Modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
             .clickable(onClick = onOpenModels)
-            .padding(horizontal = 24.dp, vertical = 14.dp),
+            .padding(horizontal = 10.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text("Model", color = Tokens.TextPrimary, fontSize = Tokens.FontBody, modifier = Modifier.weight(1f))
+        Text(
+            "Model",
+            color = Tokens.TextStrong,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.weight(1f),
+        )
         Text(
             currentModelLabel,
-            color = Tokens.TextSecondary,
-            fontSize = Tokens.FontSmall,
+            color = Tokens.Faint,
+            fontSize = 10.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
         Icon(
             Icons.AutoMirrored.Filled.KeyboardArrowRight,
             contentDescription = null,
-            tint = Tokens.TextTertiary,
-            modifier = Modifier.padding(start = 4.dp),
+            tint = Tokens.Faint,
+            modifier = Modifier.size(14.dp),
         )
     }
 
-    Rule(color = Tokens.Hairline, modifier = Modifier.padding(horizontal = 16.dp))
-
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 24.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            Modifier
-                .padding(end = 6.dp)
-                .height(6.dp)
-                .width(6.dp)
-                .clip(CircleShape)
-                .background(if (connected) Tokens.Success else Tokens.Danger)
-        )
-        Text(statusText, color = Tokens.TextSecondary, fontSize = Tokens.FontMeta)
-        Spacer(Modifier.weight(1f))
-        if (!usageText.isNullOrBlank()) {
-            Text(usageText, color = Tokens.TextTertiary, fontSize = Tokens.FontMeta)
-        }
-    }
+    MenuSeparator()
+    StatusRow(statusText = statusText, usageText = usageText, connected = connected)
 }
 
 @Composable
@@ -233,76 +237,188 @@ private fun ModelsView(
     onBack: () -> Unit,
     onModel: (ModelInfo) -> Unit,
 ) {
+    // .model-menu-title-row{height:28px;padding:0 7px} + .model-menu-back
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(start = 4.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
+            .height(28.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = onBack) {
+        Box(
+            Modifier
+                .size(24.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .clickable(onClick = onBack),
+            contentAlignment = Alignment.Center,
+        ) {
             Icon(
                 Icons.AutoMirrored.Filled.ArrowBack,
                 contentDescription = "返回",
                 tint = Tokens.TextSecondary,
+                modifier = Modifier.size(15.dp),
             )
         }
         Text(
             "Model",
-            color = Tokens.TextPrimary,
-            fontSize = Tokens.FontTitle,
-            fontWeight = FontWeight.SemiBold,
+            color = Tokens.Faint,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.padding(start = 2.dp),
         )
     }
 
     if (models.isEmpty()) {
         Text(
             "未读到模型列表",
-            color = Tokens.TextTertiary,
-            fontSize = Tokens.FontSmall,
-            modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
+            color = Tokens.Faint,
+            fontSize = 10.sp,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp),
         )
         return
     }
 
-    LazyColumn(Modifier.fillMaxWidth()) {
-        items(models, key = { it.id }) { model ->
-            val selected = model.id == currentModel
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clickable { onModel(model) }
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RadioButton(selected = selected, onClick = { onModel(model) })
-                Column(Modifier.padding(start = 8.dp)) {
-                    Text(
-                        model.label,
-                        color = Tokens.TextPrimary,
-                        fontSize = Tokens.FontBody,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        model.id,
-                        color = Tokens.TextTertiary,
-                        fontSize = Tokens.FontMeta,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+    models.forEach { model ->
+        MenuOption(
+            title = model.label,
+            detail = model.id,
+            selected = model.id == currentModel,
+            onClick = { onModel(model) },
+        )
+    }
+}
+
+/** .model-option：gap 10 / padding 9 10 / radius 8；选中底 #353535。 */
+@Composable
+private fun MenuOption(
+    title: String,
+    detail: String?,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .panel(if (selected) OptionBg else Color.Transparent, Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                title,
+                color = Tokens.TextStrong,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!detail.isNullOrBlank()) {
+                Text(
+                    detail,
+                    color = Tokens.Faint,
+                    fontSize = 10.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
+        }
+        if (selected) {
+            Icon(
+                Icons.Filled.Check,
+                contentDescription = null,
+                tint = Tokens.Success,
+                modifier = Modifier.size(14.dp),
+            )
         }
     }
 }
 
+/** .model-menu-title：28dp 行 / padding 0 7 / 11sp 500 / var(--app-text-tertiary)。 */
 @Composable
-private fun SheetTitle(text: String) {
-    Text(
-        text,
-        color = Tokens.TextPrimary,
-        fontSize = Tokens.FontTitle,
-        fontWeight = FontWeight.SemiBold,
-        modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 8.dp),
+private fun MenuTitle(text: String) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(28.dp)
+            .padding(horizontal = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text,
+            color = Tokens.Faint,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
+        )
+    }
+}
+
+/** .model-menu-separator：1px / margin 5px 3px / var(--app-border-default)。 */
+@Composable
+private fun MenuSeparator() {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 3.dp, vertical = 5.dp)
+            .height(1.dp)
+            .background(Tokens.BorderStrong),
+    )
+}
+
+/** 底部状态行：.context-label 9.5px mono / var(--faint) + 6dp 状态点。 */
+@Composable
+private fun StatusRow(statusText: String, usageText: String?, connected: Boolean) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 7.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .size(6.dp)
+                .clip(CircleShape)
+                .background(if (connected) Tokens.Success else Tokens.Danger),
+        )
+        Text(
+            statusText,
+            color = Tokens.Faint,
+            fontSize = 9.5.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = 6.dp),
+        )
+        if (!usageText.isNullOrBlank()) {
+            Text(usageText, color = Tokens.Faint, fontSize = 9.5.sp, maxLines = 1)
+        }
+    }
+}
+
+/* .model-menu 的实色（Tokens 里没有，CSS 原值直接写在这里） */
+private val MenuBg = Color(0xFF292929)    // .model-menu background:#292929
+private val OptionBg = Color(0xFF353535)  // .model-option:hover/.selected background:#353535
+
+/**
+ * 圆角面板：Draw.kt 的 panel() 只描直角矩形，圆角容器（12dp 菜单 / 8dp 选项）用它就会露出直角边，
+ * 这里按 radius 画圆角填充 + 圆角描边。仍是 drawBehind 的 canvas 绘制，不引入 Material Surface。
+ */
+private fun Modifier.roundPanel(
+    bg: Color,
+    line: Color,
+    radius: Dp,
+    width: Dp = 1.dp,
+): Modifier = drawBehind {
+    val r = radius.toPx()
+    drawRoundRect(color = bg, cornerRadius = CornerRadius(r))
+    val w = width.toPx()
+    drawRoundRect(
+        color = line,
+        topLeft = Offset(w / 2f, w / 2f),
+        size = Size(size.width - w, size.height - w),
+        cornerRadius = CornerRadius((r - w / 2f).coerceAtLeast(0f)),
+        style = Stroke(w),
     )
 }
