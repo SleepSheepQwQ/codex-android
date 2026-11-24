@@ -166,7 +166,16 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         .getString("permission_mode", "default")
         ?.takeIf { saved -> PermissionModes.any { it.id == saved } }
         ?: "default"
-    private val _state = MutableStateFlow(UiState(permission = initialPermission))
+    private val initialModel = preferences.getString("model_id", null)
+    private val initialEffort = preferences.getString("effort", null)
+    private val _state = MutableStateFlow(
+        UiState(
+            permission = initialPermission,
+            model = initialModel,
+            modelLabel = initialModel ?: "model",
+            effort = initialEffort,
+        )
+    )
     val state: StateFlow<UiState> = _state.asStateFlow()
 
     private var localSeq = 0
@@ -211,23 +220,33 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             val list = client.call("model/list")
             val models = parseModels(list)
             val chosen = models.firstOrNull { it.id == _state.value.model } ?: models.firstOrNull()
+            val chosenEfforts = chosen?.efforts ?: emptyList()
+            val chosenEffort = _state.value.effort
+                ?.takeIf { it in chosenEfforts }
+                ?: chosen?.defaultEffort
+                ?: chosenEfforts.firstOrNull()
             update {
                 it.copy(
                     models = models,
                     model = chosen?.id,
                     modelLabel = chosen?.label ?: "model",
-                    efforts = chosen?.efforts ?: emptyList(),
-                    effort = chosen?.defaultEffort ?: chosen?.efforts?.firstOrNull(),
+                    efforts = chosenEfforts,
+                    effort = chosenEffort,
                     status = "空闲",
                 )
             }
+            chosen?.id?.let { preferences.edit().putString("model_id", it).apply() }
+            chosenEffort?.let { preferences.edit().putString("effort", it).apply() }
         } catch (e: Exception) {
             booted = false
             update { it.copy(error = "初始化失败：${e.message}") }
         }
         runCatching {
             refreshThreads()
-            val currentThreadId = _state.value.threadId
+            val listedThreads = _state.value.threads
+            val persistedThreadId = preferences.getString("active_thread_id", null)
+            val currentThreadId = (_state.value.threadId ?: persistedThreadId)
+                ?.takeIf { saved -> listedThreads.any { it.id == saved } }
             if (currentThreadId != null) {
                 val resumed = client.call(
                     "thread/resume",
@@ -242,13 +261,16 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                         ?.str("cwd")
                 update {
                     it.copy(
+                        threadId = currentThreadId,
                         cwd = resumedCwd ?: it.cwd,
                         status = "空闲",
                     )
                 }
+                preferences.edit().putString("active_thread_id", currentThreadId).apply()
             } else {
+                preferences.edit().remove("active_thread_id").apply()
                 // 首次启动恢复最近一次会话（与 codex-webui 一致）。
-                val latest = _state.value.threads.firstOrNull()
+                val latest = listedThreads.firstOrNull()
                 if (latest != null) openThread(latest.id)
             }
         }
@@ -841,6 +863,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             ?.firstOrNull()
             ?.let { it as? JsonObject }
             ?.str("cwd")
+        preferences.edit().putString("active_thread_id", id).apply()
         update { it.copy(threadId = id, cwd = cwd ?: it.cwd) }
         return id
     }
@@ -901,17 +924,23 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun chooseModel(model: ModelInfo) {
+        val effort = model.defaultEffort ?: model.efforts.firstOrNull()
+        preferences.edit()
+            .putString("model_id", model.id)
+            .putString("effort", effort)
+            .apply()
         update {
             it.copy(
                 model = model.id,
                 modelLabel = model.label,
                 efforts = model.efforts,
-                effort = model.defaultEffort ?: model.efforts.firstOrNull(),
+                effort = effort,
             )
         }
     }
 
     fun chooseEffort(effort: String) {
+        preferences.edit().putString("effort", effort).apply()
         update { it.copy(effort = effort) }
     }
 
@@ -924,6 +953,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     /** 开一个新 thread：清空消息流，下一次发送会自动 thread/start。 */
     fun newThread() {
         openThreadGeneration++
+        preferences.edit().remove("active_thread_id").apply()
         update {
             it.copy(
                 threadId = null,
@@ -998,6 +1028,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                         cwd = threadCwd ?: it.cwd,
                     )
                 }
+                preferences.edit().putString("active_thread_id", id).apply()
                 val turns = thread?.get("turns") as? JsonArray
                 turns?.forEach { turnElement ->
                     val turn = turnElement as? JsonObject ?: return@forEach
@@ -1042,6 +1073,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 client.call("thread/delete", buildJsonObject { put("threadId", id) }, 15000)
                 if (_state.value.threadId == id) {
+                    preferences.edit().remove("active_thread_id").apply()
                     update {
                         it.copy(threadId = null, turnId = null, blocks = emptyList(), status = "空闲")
                     }
