@@ -1,0 +1,158 @@
+package dev.codex.ui.codex
+
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
+
+/** Raw events from `codex app-server`: notifications, server->client asks, link state. */
+sealed class CodexEvent {
+    data class Note(val method: String, val params: JsonObject) : CodexEvent()
+    data class Ask(val id: Int, val method: String, val params: JsonObject) : CodexEvent()
+    data class Link(val state: String) : CodexEvent()
+}
+
+fun JsonObject.str(key: String): String? =
+    runCatching { this[key]?.jsonPrimitive?.content }.getOrNull()
+
+fun JsonObject.int(key: String): Int? =
+    runCatching { this[key]?.jsonPrimitive?.intOrNull }.getOrNull()
+
+fun JsonObject.obj(key: String): JsonObject? =
+    runCatching { this[key]?.jsonObject }.getOrNull()
+
+class CodexClient(private val url: String) {
+    private val json = Json { ignoreUnknownKeys = true; isLenient = true }
+    private val http = OkHttpClient.Builder()
+        .pingInterval(20, TimeUnit.SECONDS)
+        .build()
+
+    private var socket: WebSocket? = null
+    private var seq = 0
+    private val pending = ConcurrentHashMap<Int, CompletableDeferred<JsonObject>>()
+    private val _events = MutableSharedFlow<CodexEvent>(
+        extraBufferCapacity = 1024,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
+    val events: SharedFlow<CodexEvent> = _events.asSharedFlow()
+
+    @Volatile
+    var connected: Boolean = false
+        private set
+
+    fun connect(scope: CoroutineScope) {
+        val request = Request.Builder().url(url).build()
+        socket = http.newWebSocket(request, object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) {
+                connected = true
+                _events.tryEmit(CodexEvent.Link("open"))
+            }
+
+            override fun onMessage(webSocket: WebSocket, text: String) = handle(text)
+
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                connected = false
+                _events.tryEmit(CodexEvent.Link("down"))
+                scope.launch {
+                    delay(1500)
+                    connect(scope)
+                }
+            }
+
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                connected = false
+                _events.tryEmit(CodexEvent.Link("closed"))
+            }
+        })
+    }
+
+    private fun handle(text: String) {
+        val obj = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return
+        val id = obj.int("id")
+        val method = obj.str("method")
+        val params = obj.obj("params") ?: JsonObject(emptyMap())
+
+        if (id != null && method == null) {
+            val deferred = pending.remove(id) ?: return
+            val error = obj["error"]
+            if (error != null) {
+                deferred.completeExceptionally(IllegalStateException(error.toString().take(300)))
+            } else {
+                deferred.complete(obj.obj("result") ?: JsonObject(emptyMap()))
+            }
+            return
+        }
+        if (id != null && method != null) {
+            _events.tryEmit(CodexEvent.Ask(id, method, params))
+            return
+        }
+        if (method != null) {
+            _events.tryEmit(CodexEvent.Note(method, params))
+        }
+    }
+
+    suspend fun call(
+        method: String,
+        params: JsonObject = JsonObject(emptyMap()),
+        timeoutMs: Long = 30_000,
+    ): JsonObject {
+        val ws = socket ?: throw IllegalStateException("未连接")
+        if (!connected) throw IllegalStateException("未连接")
+
+        val id = ++seq
+        val deferred = CompletableDeferred<JsonObject>()
+        pending[id] = deferred
+        ws.send(build(id, method, params).toString())
+        return try {
+            withTimeout(timeoutMs) { deferred.await() }
+        } finally {
+            pending.remove(id)
+        }
+    }
+
+    fun respond(id: Int, result: JsonObject) {
+        socket?.send(
+            JsonObject(
+                mapOf(
+                    "jsonrpc" to JsonPrimitive("2.0"),
+                    "id" to JsonPrimitive(id),
+                    "result" to result,
+                )
+            ).toString()
+        )
+    }
+
+    fun close() {
+        socket?.close(1000, null)
+        socket = null
+        connected = false
+    }
+
+    private fun build(id: Int, method: String, params: JsonObject): JsonObject =
+        JsonObject(
+            mapOf(
+                "jsonrpc" to JsonPrimitive("2.0"),
+                "id" to JsonPrimitive(id),
+                "method" to JsonPrimitive(method),
+                "params" to params,
+            )
+        )
+}
