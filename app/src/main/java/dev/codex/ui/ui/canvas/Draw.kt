@@ -1,5 +1,9 @@
 package dev.codex.ui.ui.canvas
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -84,4 +88,14 @@ fun Modifier.grid(color: Color, step: Dp = 16.dp, width: Dp = 1.dp): Modifier = 
         drawLine(color, Offset(0f, y), Offset(size.width, y), strokeWidth = w)
         y += s
     }
+}
+
+/** 分隔线组件（Canvas 绘制），代替 Material 的 HorizontalDivider。 */
+@Composable
+fun Rule(
+    modifier: Modifier = Modifier,
+    color: Color = Color(0xFF222222),
+    thickness: Dp = 1.dp,
+) {
+    Box(modifier.fillMaxWidth().height(thickness).divider(color, thickness))
 }

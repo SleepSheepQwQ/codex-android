@@ -15,7 +15,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
+import dev.codex.ui.ui.canvas.Rule
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -111,7 +111,7 @@ fun ThreadsSheet(
                         )
                     }
                 }
-                HorizontalDivider(color = Tokens.Hairline, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+                Rule(color = Tokens.Hairline, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
             }
 
             Row(
@@ -133,7 +133,7 @@ fun ThreadsSheet(
                 }
             }
 
-            HorizontalDivider(color = Tokens.Hairline, modifier = Modifier.padding(horizontal = 16.dp))
+            Rule(color = Tokens.Hairline, modifier = Modifier.padding(horizontal = 16.dp))
 
             if (threads.isEmpty()) {
                 Text(

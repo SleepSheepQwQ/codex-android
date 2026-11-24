@@ -18,7 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
+import dev.codex.ui.ui.canvas.Rule
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
@@ -237,7 +237,7 @@ fun ToolCard(block: Block.Tool) {
             }
 
             if (open && canExpand) {
-                HorizontalDivider(
+                Rule(
                     modifier = Modifier.padding(vertical = 9.dp),
                     thickness = 1.dp,
                     color = Tokens.Hairline,
@@ -407,16 +407,13 @@ private fun ActionButton(
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(Tokens.RadiusChip)
-    Surface(
-        shape = shape,
-        color = if (enabled) tint.copy(alpha = 0.14f) else Tokens.SurfaceHigh,
-        border = BorderStroke(
-            1.dp,
-            if (enabled) tint.copy(alpha = 0.45f) else Tokens.Hairline,
-        ),
+    Box(
         modifier = modifier
-            .clip(shape)
+            .clip(RoundedCornerShape(Tokens.RadiusChip))
+            .panel(
+                if (enabled) tint.copy(alpha = 0.14f) else Tokens.SurfaceHigh,
+                if (enabled) tint.copy(alpha = 0.45f) else Tokens.Line,
+            )
             .clickable(enabled = enabled, onClick = onClick),
     ) {
         Text(

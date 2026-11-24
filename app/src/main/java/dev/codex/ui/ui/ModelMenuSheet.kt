@@ -19,7 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
+import dev.codex.ui.ui.canvas.Rule
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -146,7 +146,7 @@ private fun MainView(
         }
     }
 
-    HorizontalDivider(
+    Rule(
         color = Tokens.Hairline,
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
     )
@@ -174,7 +174,7 @@ private fun MainView(
         }
     }
 
-    HorizontalDivider(
+    Rule(
         color = Tokens.Hairline,
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
     )
@@ -202,7 +202,7 @@ private fun MainView(
         )
     }
 
-    HorizontalDivider(color = Tokens.Hairline, modifier = Modifier.padding(horizontal = 16.dp))
+    Rule(color = Tokens.Hairline, modifier = Modifier.padding(horizontal = 16.dp))
 
     Row(
         Modifier

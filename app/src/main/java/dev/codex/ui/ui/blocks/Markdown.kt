@@ -15,7 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
+import dev.codex.ui.ui.canvas.Rule
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,6 +32,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.codex.ui.ui.Tokens
+import dev.codex.ui.ui.canvas.panel
 
 /**
  * 按 codex-webui 的渲染管线对齐（public/rendering.js）：
@@ -231,7 +232,7 @@ fun MarkdownBody(text: String) {
                     )
                 }
 
-                MdBlock.Rule -> HorizontalDivider(color = Tokens.Hairline)
+                MdBlock.Rule -> Rule(color = Tokens.Hairline)
             }
         }
     }
@@ -239,11 +240,10 @@ fun MarkdownBody(text: String) {
 
 @Composable
 private fun CodeFence(block: MdBlock.Code) {
-    Surface(
-        color = Color(0xFF131316),
-        shape = RoundedCornerShape(Tokens.RadiusCard),
-        border = BorderStroke(1.dp, Tokens.HairlineStrong),
-        modifier = Modifier.fillMaxWidth(),
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .panel(Color(0xFF131316), Tokens.LineStrong),
     ) {
         Column {
             if (block.lang.isNotBlank()) {
