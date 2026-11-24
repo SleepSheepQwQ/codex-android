@@ -197,6 +197,18 @@ class CodexClient(private val url: String) {
         return connected && sent
     }
 
+    fun respondError(id: Int, error: JsonObject): Boolean {
+        val sent = socket?.send(
+            JsonObject(
+                mapOf(
+                    "id" to JsonPrimitive(id),
+                    "error" to error,
+                )
+            ).toString()
+        ) == true
+        return connected && sent
+    }
+
     fun close() {
         closing = true
         reconnectJob?.cancel()

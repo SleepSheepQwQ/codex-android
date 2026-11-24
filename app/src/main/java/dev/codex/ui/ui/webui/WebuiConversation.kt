@@ -641,16 +641,28 @@ private fun approvalView(block: Block.Ask): ApprovalView {
                 reason = reason,
                 command = commandText(p) ?: tool,
                 scoped = when {
-                    p["proposedExecpolicyAmendment"] is JsonArray -> "允许类似命令"
+                    p["proposedExecpolicyAmendment"] is JsonArray &&
+                        p.hasDecision("acceptWithExecpolicyAmendment") -> "允许类似命令"
                     p.hasDecision("acceptForSession") -> "允许本次会话"
                     else -> null
                 },
-                scopedDecision = if (p["proposedExecpolicyAmendment"] is JsonArray) {
+                scopedDecision = if (
+                    p["proposedExecpolicyAmendment"] is JsonArray &&
+                    p.hasDecision("acceptWithExecpolicyAmendment")
+                ) {
                     "acceptWithExecpolicyAmendment"
                 } else {
                     "acceptForSession"
                 },
-                leading = if (host != null && p["proposedNetworkPolicyAmendments"] is JsonArray) "始终允许 $host" else null,
+                leading = if (
+                    host != null &&
+                    p["proposedNetworkPolicyAmendments"] is JsonArray &&
+                    p.hasDecision("applyNetworkPolicyAmendment")
+                ) {
+                    "始终允许 $host"
+                } else {
+                    null
+                },
                 leadingDecision = "applyNetworkPolicyAmendment",
             )
         }
@@ -909,7 +921,8 @@ private fun JsonObject.boolOrNull(key: String): Boolean? =
 
 /** availableDecisions 里是否含某个决策（字符串，或 {decisionName: {...}} 形态）。 */
 private fun JsonObject.hasDecision(name: String): Boolean {
-    val list = this["availableDecisions"] as? JsonArray ?: return false
+    // 与 Web UI 一致：服务端未提供 availableDecisions 时不施加额外限制。
+    val list = this["availableDecisions"] as? JsonArray ?: return true
     return list.any { el ->
         when (el) {
             is JsonPrimitive -> el.content == name

@@ -299,6 +299,16 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
             is CodexEvent.Ask -> {
                 if (!eventMatchesActiveThread(event.params)) return
+                if (event.method !in SupportedApprovalMethods) {
+                    client.respondError(
+                        event.id,
+                        buildJsonObject {
+                            put("code", -32601)
+                            put("message", "Unsupported request")
+                        },
+                    )
+                    return
+                }
                 val block = Block.Ask(
                     key = "ask-${event.id}",
                     requestId = event.id,
@@ -402,6 +412,59 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 val id = params.str("itemId") ?: return
                 val delta = params.str("delta") ?: return
                 queueReasoningDelta(id, ReasoningField.Summary, params.int("summaryIndex") ?: 0, delta)
+            }
+
+            "item/commandExecution/outputDelta",
+            "item/fileChange/outputDelta" -> {
+                val id = params.str("itemId") ?: return
+                appendToolOutput(id, params.str("delta") ?: return)
+            }
+
+            "item/fileChange/patchUpdated" -> {
+                val id = params.str("itemId") ?: return
+                val paths = (params["changes"] as? JsonArray)
+                    ?.mapNotNull { (it as? JsonObject)?.str("path") }
+                    ?.joinToString(", ")
+                    ?: return
+                mutate(id) { block ->
+                    if (block is Block.Tool) block.copy(detail = paths) else block
+                }
+            }
+
+            "thread/status/changed" -> {
+                update {
+                    it.copy(status = params.obj("status")?.str("type") ?: params.str("status") ?: it.status)
+                }
+            }
+
+            "thread/name/updated" -> {
+                val id = params.str("threadId") ?: return
+                val name = params.str("name") ?: return
+                update { state ->
+                    state.copy(
+                        threads = state.threads.map { thread ->
+                            if (thread.id == id) thread.copy(title = name) else thread
+                        }
+                    )
+                }
+            }
+
+            "error" -> {
+                val message = params.obj("error")?.str("message")
+                    ?: params.str("message")
+                    ?: "Codex 错误"
+                update { it.copy(error = message) }
+            }
+        }
+    }
+
+    private fun appendToolOutput(itemId: String, delta: String) {
+        if (delta.isEmpty()) return
+        mutate(itemId) { block ->
+            if (block is Block.Tool) {
+                block.copy(output = block.output.orEmpty() + delta, status = "running")
+            } else {
+                block
             }
         }
     }
@@ -784,6 +847,14 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun permissionMode(): PermissionMode =
         PermissionModes.firstOrNull { it.id == _state.value.permission } ?: PermissionModes.first()
+
+    private companion object {
+        val SupportedApprovalMethods = setOf(
+            "item/commandExecution/requestApproval",
+            "item/fileChange/requestApproval",
+            "item/permissions/requestApproval",
+        )
+    }
 
     /** 与 webui 的 permissionTurnPolicy 一致：turn/start 用 sandboxPolicy 对象。 */
     private fun sandboxPolicyJson(sandbox: String, cwd: String?): JsonObject =
