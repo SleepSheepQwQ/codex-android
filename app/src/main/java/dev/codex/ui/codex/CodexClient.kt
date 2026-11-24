@@ -116,6 +116,18 @@ class CodexClient(private val url: String) {
         }
     }
 
+    /** 纯通知（不带 id、不等 response），对齐 server.ts 的 sendRaw({method,params})。 */
+    fun notify(method: String, params: JsonObject = JsonObject(emptyMap())) {
+        socket?.send(
+            JsonObject(
+                mapOf(
+                    "method" to JsonPrimitive(method),
+                    "params" to params,
+                )
+            ).toString()
+        )
+    }
+
     suspend fun call(
         method: String,
         params: JsonObject = JsonObject(emptyMap()),
@@ -154,10 +166,11 @@ class CodexClient(private val url: String) {
         connected = false
     }
 
+    // 与 codex-webui/server.ts 的 sendRaw({ id, method, params }) 完全一致：
+    // 不带 jsonrpc 字段。
     private fun build(id: Int, method: String, params: JsonObject): JsonObject =
         JsonObject(
             mapOf(
-                "jsonrpc" to JsonPrimitive("2.0"),
                 "id" to JsonPrimitive(id),
                 "method" to JsonPrimitive(method),
                 "params" to params,

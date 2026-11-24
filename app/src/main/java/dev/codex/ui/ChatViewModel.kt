@@ -183,14 +183,18 @@ class ChatViewModel : ViewModel() {
         try {
             client.call(
                 "initialize",
+                // 与 server.ts 的 initialize 完全一致：experimentalApi 必须为 true
                 buildJsonObject {
                     put("clientInfo", buildJsonObject {
                         put("name", "codex-android")
+                        put("title", "Codex")
                         put("version", "0.1.0")
                     })
-                    put("capabilities", buildJsonObject { })
+                    put("capabilities", buildJsonObject { put("experimentalApi", true) })
                 }
             )
+            // server.ts: initialize 之后必须发 initialized 通知（无 id，不等回复）
+            runCatching { client.notify("initialized") }
             val list = client.call("model/list")
             val models = parseModels(list)
             val chosen = models.firstOrNull { it.id == _state.value.model } ?: models.firstOrNull()
