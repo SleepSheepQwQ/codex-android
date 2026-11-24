@@ -191,6 +191,9 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private var localSeq = 0
     private var booted = false
     private var openThreadGeneration = 0
+    private var loadedThreadId: String? = null
+    private var threadListSyncJob: Job? = null
+    private val completedTurnIds = LinkedHashSet<String>()
     private var activeSyncGeneration = 0
     private var activeSyncJob: Job? = null
     private var activeSyncSignature = ""
@@ -229,7 +232,9 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 }
             )
             // server.ts: initialize 之后必须发 initialized 通知（无 id，不等回复）
-            runCatching { client.notify("initialized") }
+            if (!client.notify("initialized")) {
+                throw IllegalStateException("initialized 通知发送失败")
+            }
             val list = client.call("model/list")
             val models = parseModels(list)
             val chosen = models.firstOrNull { it.id == _state.value.model } ?: models.firstOrNull()
@@ -255,12 +260,15 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             update { it.copy(error = "初始化失败：${e.message}") }
         }
         runCatching {
+            val recoveryGeneration = openThreadGeneration
             refreshThreads()
+            if (recoveryGeneration != openThreadGeneration) return@runCatching
             val listedThreads = _state.value.threads
             val persistedThreadId = preferences.getString("active_thread_id", null)
-            val currentThreadId = (_state.value.threadId ?: persistedThreadId)
-                ?.takeIf { saved -> listedThreads.any { it.id == saved } }
+            val currentThreadId = _state.value.threadId
+                ?: persistedThreadId?.takeIf { saved -> listedThreads.any { it.id == saved } }
             if (currentThreadId != null) {
+                clearPendingDeltas()
                 resetActiveThreadSync()
                 update {
                     it.copy(
@@ -272,6 +280,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
                 val resumed = client.call("thread/resume", recentResumeParams(currentThreadId), 25000)
+                if (recoveryGeneration != openThreadGeneration) return@runCatching
                 val resumedThread = resumed.obj("thread")
                 val resumedCwd = resumedThread?.str("cwd")
                     ?: resumed.str("cwd")
@@ -293,12 +302,21 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 applyTurnRuntime(turns?.firstOrNull() as? JsonObject)
                 update { it.copy(loadingThread = null) }
                 preferences.edit().putString("active_thread_id", currentThreadId).apply()
+                loadedThreadId = currentThreadId
                 startActiveThreadSync(currentThreadId)
             } else {
                 preferences.edit().remove("active_thread_id").apply()
                 // WebUI 在没有记住的活动线程时停留在新任务页，不自动打开最近线程。
             }
+        }.onFailure { e ->
+            update {
+                it.copy(
+                    loadingThread = null,
+                    error = "恢复会话失败：${e.message}",
+                )
+            }
         }
+        startThreadListPolling()
     }
 
     private fun parseModels(result: JsonObject): List<ModelInfo> {
@@ -427,25 +445,39 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         when (method) {
             "turn/started" -> {
                 val id = params.obj("turn")?.str("id")
-                update { it.copy(turnId = id, status = "思考中…") }
+                if (id != null && id !in completedTurnIds) {
+                    update { it.copy(turnId = id, status = "思考中…") }
+                }
                 _state.value.threadId?.let(::startActiveThreadSync)
             }
 
             "turn/completed" -> {
                 flushDeltas()
-                val items = params.obj("turn")?.get("items") as? JsonArray
+                val turn = params.obj("turn")
+                val completedTurnId = turn?.str("id")
+                val items = turn?.get("items") as? JsonArray
                 items?.forEach { element ->
                     val item = element as? JsonObject ?: return@forEach
                     addItem(item, completed = true)
                 }
+                if (completedTurnId != null) {
+                    completedTurnIds += completedTurnId
+                    if (completedTurnIds.size > 100) {
+                        completedTurnIds.remove(completedTurnIds.first())
+                    }
+                }
                 update { state ->
-                    state.copy(
-                        turnId = null,
-                        status = "空闲",
-                        blocks = state.blocks.map { block ->
-                            if (block is Block.Think) block.copy(streaming = false) else block
-                        },
-                    )
+                    if (state.turnId != null && completedTurnId != null && state.turnId != completedTurnId) {
+                        state
+                    } else {
+                        state.copy(
+                            turnId = null,
+                            status = "空闲",
+                            blocks = state.blocks.map { block ->
+                                if (block is Block.Think) block.copy(streaming = false) else block
+                            },
+                        )
+                    }
                 }
                 viewModelScope.launch { runCatching { refreshThreads() } }
             }
@@ -800,6 +832,13 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         if (changed) update { it.copy(blocks = next) }
     }
 
+    private fun clearPendingDeltas() {
+        deltaFlushJob?.cancel()
+        deltaFlushJob = null
+        deltaBuffer.clear()
+        reasoningDeltaBuffer.clear()
+    }
+
     private fun mutate(key: String, transform: (Block) -> Block) {
         val blocks = _state.value.blocks
         val index = blocks.indexOfFirst { it.key == key }
@@ -1004,6 +1043,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         // 防双击：上一次提交还在飞行中就丢弃这一次，否则会同时 thread/start + turn/start 两条。
         if (!sendMutex.tryLock()) return
 
+        val generation = openThreadGeneration
         val optimisticKey = "local-${++localSeq}"
         update {
             it.copy(
@@ -1015,8 +1055,15 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
         viewModelScope.launch {
             try {
+                if (generation != openThreadGeneration) {
+                    update { state ->
+                        state.copy(blocks = state.blocks.filterNot { it.key == optimisticKey })
+                    }
+                    return@launch
+                }
                 var threadId = _state.value.threadId
-                if (threadId == null) threadId = startThread()
+                if (threadId == null) threadId = startThread(generation)
+                if (generation != openThreadGeneration) return@launch
                 val turnId = _state.value.turnId
 
                 if (turnId != null) {
@@ -1029,6 +1076,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                                 put("input", inputArray(trimmed))
                             }
                         )
+                        if (generation != openThreadGeneration) return@launch
                         _state.value.threadId?.let(::startActiveThreadSync)
                         return@launch
                     } catch (e: Exception) {
@@ -1054,15 +1102,23 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 )
                 val newTurn = result.obj("turn")?.str("id")
-                if (newTurn != null) update { it.copy(turnId = newTurn) }
+                if (
+                    generation == openThreadGeneration &&
+                    newTurn != null &&
+                    newTurn !in completedTurnIds
+                ) {
+                    update { it.copy(turnId = newTurn) }
+                }
                 _state.value.threadId?.let(::startActiveThreadSync)
             } catch (e: Exception) {
-                update { state ->
-                    state.copy(
-                        blocks = state.blocks.filterNot { it.key == optimisticKey },
-                        input = state.input.ifBlank { trimmed },
-                        error = e.message ?: "发送失败",
-                    )
+                if (generation == openThreadGeneration) {
+                    update { state ->
+                        state.copy(
+                            blocks = state.blocks.filterNot { it.key == optimisticKey },
+                            input = state.input.ifBlank { trimmed },
+                            error = e.message ?: "发送失败",
+                        )
+                    }
                 }
             } finally {
                 sendMutex.unlock()
@@ -1070,7 +1126,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private suspend fun startThread(): String {
+    private suspend fun startThread(generation: Int): String {
         val mode = permissionMode()
         val result = client.call(
             "thread/start",
@@ -1090,8 +1146,11 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             ?.firstOrNull()
             ?.let { it as? JsonObject }
             ?.str("cwd")
-        preferences.edit().putString("active_thread_id", id).apply()
-        update { it.copy(threadId = id, cwd = cwd ?: it.cwd) }
+        if (generation == openThreadGeneration) {
+            preferences.edit().putString("active_thread_id", id).apply()
+            loadedThreadId = id
+            update { it.copy(threadId = id, cwd = cwd ?: it.cwd) }
+        }
         return id
     }
 
@@ -1136,6 +1195,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     fun stop() {
         val turnId = _state.value.turnId ?: return
         val threadId = _state.value.threadId ?: return
+        val generation = openThreadGeneration
         viewModelScope.launch {
             try {
                 client.call(
@@ -1145,10 +1205,22 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                         put("turnId", turnId)
                     }
                 )
+                if (
+                    generation == openThreadGeneration &&
+                    _state.value.threadId == threadId &&
+                    _state.value.turnId == turnId
+                ) {
+                    update { it.copy(turnId = null, status = "已中断") }
+                }
             } catch (e: Exception) {
-                update { it.copy(error = "中断失败：${e.message}") }
-            } finally {
-                update { it.copy(turnId = null, status = "已中断") }
+                val message = e.message.orEmpty()
+                if (message.contains("no active turn", ignoreCase = true)) {
+                    if (generation == openThreadGeneration && _state.value.threadId == threadId) {
+                        update { it.copy(turnId = null, status = "空闲") }
+                    }
+                } else if (generation == openThreadGeneration && _state.value.threadId == threadId) {
+                    update { it.copy(error = "中断失败：${e.message}") }
+                }
             }
         }
     }
@@ -1189,7 +1261,6 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         val currentThreadId = _state.value.threadId ?: return
         viewModelScope.launch {
             runCatching {
-                client.call("thread/resume", resumeParams(currentThreadId), 15000)
                 syncThreadSettings(currentThreadId)
             }
         }
@@ -1197,8 +1268,10 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     /** 开一个新 thread：清空消息流，下一次发送会自动 thread/start。 */
     fun newThread() {
+        clearPendingDeltas()
         resetActiveThreadSync()
         openThreadGeneration++
+        loadedThreadId = null
         preferences.edit().remove("active_thread_id").apply()
         update {
             it.copy(
@@ -1246,8 +1319,10 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     /** 打开历史会话：resume 时只引导最近 20 轮，避免全量历史阻塞手机 UI。 */
     fun openThread(id: String) {
-        if (id == _state.value.threadId) return
+        if (id == loadedThreadId && id == _state.value.threadId) return
         val generation = ++openThreadGeneration
+        loadedThreadId = null
+        clearPendingDeltas()
         resetActiveThreadSync()
         viewModelScope.launch {
             // Install the destination thread id before the RPC starts. Events
@@ -1307,6 +1382,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 } else {
                     update { it.copy(status = "空闲") }
                 }
+                loadedThreadId = id
                 startActiveThreadSync(id)
                 runCatching { refreshThreads() }
             } catch (e: Exception) {
@@ -1325,12 +1401,27 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { runCatching { refreshThreads() } }
     }
 
+    /** WebUI refreshes thread summaries while visible so background tasks settle. */
+    private fun startThreadListPolling() {
+        if (threadListSyncJob?.isActive == true) return
+        threadListSyncJob = viewModelScope.launch {
+            while (isActive) {
+                delay(5000)
+                runCatching { refreshThreads() }
+            }
+        }
+    }
+
     /** 删除会话（thread/delete）。删的是当前会话时清空消息区。 */
     fun deleteThread(id: String) {
         viewModelScope.launch {
             try {
                 client.call("thread/delete", buildJsonObject { put("threadId", id) }, 15000)
                 if (_state.value.threadId == id) {
+                    clearPendingDeltas()
+                    resetActiveThreadSync()
+                    openThreadGeneration++
+                    loadedThreadId = null
                     preferences.edit().remove("active_thread_id").apply()
                     update {
                         it.copy(threadId = null, turnId = null, blocks = emptyList(), status = "空闲")
@@ -1485,12 +1576,6 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             .putBoolean("projectless", true)
             .apply()
         update { it.copy(cwd = null, projectless = true) }
-    }
-
-    private fun resumeParams(threadId: String): JsonObject {
-        return buildJsonObject {
-            put("threadId", threadId)
-        }
     }
 
     private fun recentResumeParams(threadId: String): JsonObject =

@@ -2,6 +2,7 @@ package dev.codex.ui.ui.webui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,6 +27,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -50,6 +55,7 @@ import dev.codex.ui.ui.canvas.ruleBottom
 fun WebuiSidePanel(
     visible: Boolean,
     changeCount: Int,
+    reviewDiff: String? = null,
     sideTasks: List<SideTask> = emptyList(),
     onClose: () -> Unit,
     onOpenSideTask: (String) -> Unit = {},
@@ -75,7 +81,9 @@ fun WebuiSidePanel(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(
-                Modifier.weight(1f),
+                Modifier
+                    .weight(1f)
+                    .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -102,11 +110,22 @@ fun WebuiSidePanel(
             Row(horizontalArrangement = Arrangement.spacedBy(1.dp)) {
                 Box(
                     Modifier.size(28.dp).clip(RoundedCornerShape(8.dp))
-                        .clickable { tab = "launcher" },
+                        .semantics {
+                            contentDescription = "新标签页"
+                            role = Role.Button
+                        }
+                        .clickable(role = Role.Button) { tab = "launcher" },
                     contentAlignment = Alignment.Center,
                 ) { WebuiIcon(Svg.plus, Tokens.Muted, 14.dp) }
                 Box(
-                    Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onClose),
+                    Modifier
+                        .size(28.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .semantics {
+                            contentDescription = "关闭侧面板"
+                            role = Role.Button
+                        }
+                        .clickable(role = Role.Button, onClick = onClose),
                     contentAlignment = Alignment.Center,
                 ) { WebuiIcon(Svg.x, Tokens.Muted, 14.dp) }
             }
@@ -126,7 +145,7 @@ fun WebuiSidePanel(
             "browser" -> WebuiBrowserPane()
             "terminal" -> TerminalUnavailable()
             "files" -> FilesUtility(onOpenFiles)
-            else -> ReviewEmpty()
+            else -> if (reviewDiff.isNullOrBlank()) ReviewEmpty() else ReviewBody(changeCount, reviewDiff)
         }
     }
 }
@@ -279,6 +298,71 @@ private fun ReviewEmpty() {
                 fontSize = 12.sp,
                 lineHeight = 18.sp,
             )
+        }
+    }
+}
+
+@Composable
+private fun ReviewBody(changeCount: Int, diff: String) {
+    val horizontal = rememberScrollState()
+    var wrap by remember(diff) { mutableStateOf(false) }
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 8.dp, vertical = 10.dp),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "$changeCount 个文件",
+                color = Tokens.Muted,
+                fontSize = 11.sp,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                if (wrap) "不换行" else "自动换行",
+                color = Tokens.TextSecondary,
+                fontSize = 10.sp,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable { wrap = !wrap }
+                    .padding(horizontal = 7.dp, vertical = 4.dp),
+            )
+        }
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .horizontalScroll(horizontal)
+                .background(Tokens.Bg)
+                .padding(vertical = 6.dp),
+        ) {
+            diff.replace("\r\n", "\n").lineSequence().forEach { line ->
+                val background = when {
+                    line.startsWith("+") && !line.startsWith("+++") -> Color(0x1F3FB950)
+                    line.startsWith("-") && !line.startsWith("---") -> Color(0x1FEF5350)
+                    line.startsWith("diff --git ") || line.startsWith("@@") -> Tokens.Hover
+                    else -> Color.Transparent
+                }
+                Text(
+                    text = line.ifEmpty { " " },
+                    color = when {
+                        line.startsWith("+") && !line.startsWith("+++") -> Tokens.Success
+                        line.startsWith("-") && !line.startsWith("---") -> Tokens.Danger
+                        line.startsWith("diff --git ") -> Tokens.TextStrong
+                        else -> Tokens.Text
+                    },
+                    fontSize = 10.5.sp,
+                    lineHeight = 17.sp,
+                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                    softWrap = wrap,
+                    modifier = (if (wrap) Modifier.fillMaxWidth() else Modifier)
+                        .background(background)
+                        .padding(horizontal = 8.dp, vertical = 1.dp),
+                )
+            }
         }
     }
 }

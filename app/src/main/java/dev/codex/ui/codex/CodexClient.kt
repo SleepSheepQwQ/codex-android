@@ -159,7 +159,9 @@ class CodexClient(private val url: String) {
             val deferred = pending.remove(responseId.toInt()) ?: return
             val error = obj["error"]
             if (error != null && error !is JsonNull) {
-                deferred.completeExceptionally(IllegalStateException(error.toString().take(300)))
+                val message = (error as? JsonObject)?.str("message")
+                    ?: error.toString().take(300)
+                deferred.completeExceptionally(IllegalStateException(message))
             } else {
                 deferred.complete(obj.obj("result") ?: JsonObject(emptyMap()))
             }
@@ -175,8 +177,9 @@ class CodexClient(private val url: String) {
     }
 
     /** 纯通知（不带 id、不等 response），对齐 server.ts 的 sendRaw({method,params})。 */
-    fun notify(method: String, params: JsonObject = JsonObject(emptyMap())) {
-        socket?.send(
+    fun notify(method: String, params: JsonObject = JsonObject(emptyMap())): Boolean {
+        val ws = socket ?: return false
+        val sent = ws.send(
             JsonObject(
                 mapOf(
                     "method" to JsonPrimitive(method),
@@ -184,6 +187,7 @@ class CodexClient(private val url: String) {
                 )
             ).toString()
         )
+        return connected && sent
     }
 
     suspend fun call(

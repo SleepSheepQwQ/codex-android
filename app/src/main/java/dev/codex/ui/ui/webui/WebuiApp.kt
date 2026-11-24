@@ -44,6 +44,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
@@ -154,6 +158,23 @@ fun WebuiApp(
     }
     var wasBusy by remember { mutableStateOf(false) }
     var appVisible by remember { mutableStateOf(true) }
+    val reviewDiff = remember(blocks) {
+        blocks.asReversed()
+            .firstOrNull {
+                it is Block.Tool &&
+                    it.output.orEmpty().let { output ->
+                        output.contains("diff --git ") || output.contains("\n@@")
+                    }
+            }
+            ?.let { (it as Block.Tool).output }
+    }
+    val reviewFileCount = remember(reviewDiff) {
+        reviewDiff?.lineSequence()
+            ?.count { it.startsWith("diff --git ") }
+            ?.takeIf { it > 0 }
+            ?: reviewDiff?.lineSequence()?.count { it.startsWith("+++ ") }
+            ?: 0
+    }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -225,6 +246,24 @@ fun WebuiApp(
         else -> false
     }
 
+    fun openSidebar() {
+        sidebarOpen = true
+        summaryOpen = false
+        sidePanelOpen = false
+    }
+
+    fun openSummary() {
+        summaryOpen = true
+        sidePanelOpen = false
+        sidebarOpen = false
+    }
+
+    fun openSidePanel() {
+        sidePanelOpen = true
+        summaryOpen = false
+        sidebarOpen = false
+    }
+
     BackHandler(enabled = settingsOpen || folderOpen || sidebarOpen || sidePanelOpen || summaryOpen || bottomPanelOpen) {
         closeTopLayer()
     }
@@ -269,7 +308,7 @@ fun WebuiApp(
                             true
                         }
                         Key.B -> {
-                            sidebarOpen = !sidebarOpen
+                            if (sidebarOpen) sidebarOpen = false else openSidebar()
                             true
                         }
                         Key.J -> {
@@ -326,19 +365,31 @@ fun WebuiApp(
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    TopAction(Svg.panelLeft, "Toggle sidebar") {
-                        sidebarOpen = !sidebarOpen
+                    TopAction(
+                        svg = Svg.panelLeft,
+                        desc = "Toggle sidebar",
+                        pressed = sidebarOpen,
+                    ) {
+                        if (sidebarOpen) sidebarOpen = false else openSidebar()
                     }
-                    TopAction(Svg.panelBottom, "Toggle terminal panel") { bottomPanelOpen = !bottomPanelOpen }
-                    TopAction(Svg.info, "Toggle summary") {
-                        val open = !summaryOpen
-                        summaryOpen = open
-                        if (open) sidePanelOpen = false
+                    TopAction(
+                        svg = Svg.panelBottom,
+                        desc = "Toggle terminal panel",
+                        pressed = bottomPanelOpen,
+                    ) { bottomPanelOpen = !bottomPanelOpen }
+                    TopAction(
+                        svg = Svg.info,
+                        desc = "Toggle summary",
+                        pressed = summaryOpen,
+                    ) {
+                        if (summaryOpen) summaryOpen = false else openSummary()
                     }
-                    TopAction(Svg.panelRight, "Toggle side panel") {
-                        val open = !sidePanelOpen
-                        sidePanelOpen = open
-                        if (open) summaryOpen = false
+                    TopAction(
+                        svg = Svg.panelRight,
+                        desc = "Toggle side panel",
+                        pressed = sidePanelOpen,
+                    ) {
+                        if (sidePanelOpen) sidePanelOpen = false else openSidePanel()
                     }
                 }
             }
@@ -452,7 +503,8 @@ fun WebuiApp(
             )
             WebuiSidePanel(
                 visible = sidePanelOpen,
-                changeCount = 0,
+                changeCount = reviewFileCount,
+                reviewDiff = reviewDiff,
                 sideTasks = sideTasks,
                 onClose = { sidePanelOpen = false },
                 onOpenSideTask = { id ->
@@ -485,7 +537,10 @@ fun WebuiApp(
                     onSelectThread = { sidebarOpen = false; onSelectThread(it) },
                     onDeleteThread = onDeleteThread,
                     onRefresh = onOpenThreads,
-                    onSettings = { settingsOpen = true },
+                    onSettings = {
+                        sidebarOpen = false
+                        settingsOpen = true
+                    },
                     onOpenProjects = { folderOpen = true },
                     onUsage = {
                         sidebarOpen = false
@@ -593,6 +648,7 @@ fun WebuiApp(
 private fun TopAction(
     svg: String,
     desc: String,
+    pressed: Boolean = false,
     onClick: () -> Unit,
 ) {
     // .icon-button{width:32px;height:32px;border-radius:8px} + .icon-slot>svg{16px}
@@ -600,7 +656,12 @@ private fun TopAction(
         Modifier
             .size(32.dp)
             .clip(RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick),
+            .background(if (pressed) Tokens.Hover else Color.Transparent)
+            .semantics {
+                contentDescription = desc
+                role = Role.Button
+            }
+            .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         WebuiIcon(svg, Tokens.Muted, 16.dp)

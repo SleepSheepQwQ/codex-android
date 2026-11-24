@@ -118,7 +118,7 @@ fun WebuiSummaryPanel(
             }
             SummarySection("计划任务") {
                 Text(
-                    "计划任务需要桌面桥接。",
+                    "当前没有计划任务。",
                     color = Tokens.TextAppTertiary,
                     fontSize = 12.sp,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),

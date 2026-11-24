@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.background
@@ -35,6 +36,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
@@ -58,10 +63,27 @@ fun WebuiBrowserPane(modifier: Modifier = Modifier) {
     var status by remember { mutableStateOf("输入网址开始浏览") }
     var canGoBack by remember { mutableStateOf(false) }
     var canGoForward by remember { mutableStateOf(false) }
+    var currentUrl by remember { mutableStateOf<String?>(null) }
+    var pageFailed by remember { mutableStateOf(false) }
 
-    fun normalizedUrl(value: String): String {
+    fun normalizedUrl(value: String): String? {
         val trimmed = value.trim()
-        return if (trimmed.contains("://")) trimmed else "https://$trimmed"
+        if (trimmed.isBlank()) return null
+        val candidate = if (trimmed.contains("://")) trimmed else "https://$trimmed"
+        val uri = Uri.parse(candidate)
+        if (uri.scheme?.lowercase() !in setOf("http", "https")) return null
+        if (uri.host.isNullOrBlank() || uri.host.orEmpty().any { it.isWhitespace() }) return null
+        return candidate
+    }
+
+    fun openExternally(url: String) {
+        runCatching {
+            context.startActivity(
+                Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }.onFailure {
+            status = "无法用外部应用打开：${it.message ?: "没有可用应用"}"
+        }
     }
 
     val webView = remember(context) {
@@ -69,19 +91,30 @@ fun WebuiBrowserPane(modifier: Modifier = Modifier) {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.loadsImagesAutomatically = true
+            settings.setSupportMultipleWindows(false)
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
+            webChromeClient = WebChromeClient()
             webViewClient = object : WebViewClient() {
                 override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                    pageFailed = false
                     status = "加载中…"
                     canGoBack = view?.canGoBack() == true
                     canGoForward = view?.canGoForward() == true
-                    if (!url.isNullOrBlank()) address = url
+                    if (!url.isNullOrBlank()) {
+                        address = url
+                        currentUrl = url
+                    }
                 }
 
                 override fun onPageFinished(view: WebView?, url: String?) {
-                    status = "已加载"
+                    if (!pageFailed) status = "已加载"
                     canGoBack = view?.canGoBack() == true
                     canGoForward = view?.canGoForward() == true
-                    if (!url.isNullOrBlank()) address = url
+                    if (!url.isNullOrBlank()) {
+                        address = url
+                        currentUrl = url
+                    }
                 }
 
                 override fun onReceivedError(
@@ -90,11 +123,40 @@ fun WebuiBrowserPane(modifier: Modifier = Modifier) {
                     error: WebResourceError?,
                 ) {
                     if (request?.isForMainFrame == true) {
+                        pageFailed = true
                         status = "页面加载失败：${error?.description ?: "未知错误"}"
+                    }
+                }
+
+                override fun shouldOverrideUrlLoading(
+                    view: WebView?,
+                    request: WebResourceRequest?,
+                ): Boolean {
+                    val url = request?.url?.toString() ?: return false
+                    return when (request.url.scheme?.lowercase()) {
+                        "http", "https" -> false
+                        "mailto", "tel", "intent" -> {
+                            openExternally(url)
+                            true
+                        }
+                        else -> {
+                            status = "不支持此链接类型：${request.url.scheme ?: "unknown"}"
+                            true
+                        }
                     }
                 }
             }
         }
+    }
+
+    fun navigate(value: String) {
+        val resolved = normalizedUrl(value)
+        if (resolved == null) {
+            status = "无效网址，只支持 http/https"
+            return
+        }
+        address = resolved
+        webView.loadUrl(resolved)
     }
 
     DisposableEffect(webView) {
@@ -132,7 +194,7 @@ fun WebuiBrowserPane(modifier: Modifier = Modifier) {
                 ),
                 keyboardActions = KeyboardActions(
                     onGo = {
-                        if (address.isNotBlank()) webView.loadUrl(normalizedUrl(address))
+                        navigate(address)
                     }
                 ),
                 textStyle = TextStyle(
@@ -150,19 +212,14 @@ fun WebuiBrowserPane(modifier: Modifier = Modifier) {
                     }
                 },
             )
-            BrowserIconButton(BrowserForward, "打开", enabled = address.isNotBlank()) {
-                webView.loadUrl(normalizedUrl(address))
+            BrowserIconButton(BrowserGlobe, "打开", enabled = address.isNotBlank()) {
+                navigate(address)
             }
-            BrowserIconButton(BrowserGlobe, "刷新", enabled = webView.url != null) {
+            BrowserIconButton(BrowserGlobe, "刷新", enabled = currentUrl != null) {
                 webView.reload()
             }
-            BrowserIconButton(BrowserExternal, "外部打开", enabled = webView.url != null) {
-                val url = webView.url ?: return@BrowserIconButton
-                runCatching {
-                    context.startActivity(
-                        Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    )
-                }
+            BrowserIconButton(BrowserExternal, "外部打开", enabled = currentUrl != null) {
+                currentUrl?.let(::openExternally)
             }
         }
         Text(
@@ -189,7 +246,11 @@ private fun BrowserIconButton(
         Modifier
             .size(28.dp)
             .clip(RoundedCornerShape(7.dp))
-            .clickable(enabled = enabled, onClick = onClick),
+            .semantics {
+                contentDescription = description
+                role = Role.Button
+            }
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         WebuiIcon(svg, if (enabled) Tokens.TextApp else Tokens.Faint.copy(alpha = 0.35f), 14.dp)

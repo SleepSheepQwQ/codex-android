@@ -24,6 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -32,6 +33,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -89,6 +101,7 @@ fun WebuiSidebar(
     var accountOpen by remember { mutableStateOf(false) }
     var helpOpen by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<ThreadInfo?>(null) }
+    val searchFocus = remember { FocusRequester() }
     val context = LocalContext.current
     val preferences = remember(context) {
         context.getSharedPreferences("codex_ui_state", Context.MODE_PRIVATE)
@@ -112,6 +125,10 @@ fun WebuiSidebar(
         else threads.filter { it.title.contains(query, ignoreCase = true) || (it.cwd ?: "").contains(query, true) }
     }
 
+    LaunchedEffect(searchOpen) {
+        if (searchOpen) searchFocus.requestFocus()
+    }
+
     Box(
         Modifier
             .fillMaxHeight()
@@ -133,7 +150,7 @@ fun WebuiSidebar(
                         Modifier
                             .height(32.dp)
                             .clip(RoundedCornerShape(12.dp))
-                            .clickable { /* productModeButton：webui 打开模式菜单，本地只有 Codex 一种模式 */ }
+                            .clickable { onAction("Codex mode") }
                             .padding(horizontal = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -153,7 +170,17 @@ fun WebuiSidebar(
                         Modifier
                             .size(32.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .clickable { searchOpen = !searchOpen },
+                            .semantics {
+                                contentDescription = if (searchOpen) "关闭搜索" else "搜索对话"
+                                role = Role.Button
+                            }
+                            .clickable(role = Role.Button) {
+                                searchOpen = !searchOpen
+                                if (searchOpen) {
+                                    accountOpen = false
+                                    helpOpen = false
+                                }
+                            },
                         contentAlignment = Alignment.Center,
                     ) {
                         WebuiIcon(Svg.search, Tokens.TextApp, 16.dp)
@@ -181,7 +208,18 @@ fun WebuiSidebar(
                             BasicTextField(
                                 value = query,
                                 onValueChange = { query = it },
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .focusRequester(searchFocus)
+                                    .onPreviewKeyEvent { event ->
+                                        if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) {
+                                            searchOpen = false
+                                            query = ""
+                                            true
+                                        } else {
+                                            false
+                                        }
+                                    },
                                 textStyle = TextStyle(color = Tokens.Text, fontSize = 14.sp),
                                 cursorBrush = SolidColor(Tokens.Text),
                                 decorationBox = { inner ->
@@ -197,7 +235,14 @@ fun WebuiSidebar(
                             Modifier
                                 .size(28.dp)
                                 .clip(RoundedCornerShape(8.dp))
-                                .clickable { searchOpen = false; query = "" },
+                                .semantics {
+                                    contentDescription = "关闭搜索"
+                                    role = Role.Button
+                                }
+                                .clickable(role = Role.Button) {
+                                    searchOpen = false
+                                    query = ""
+                                },
                             contentAlignment = Alignment.Center,
                         ) {
                             WebuiIcon(Svg.x, Tokens.TextAppTertiary, 14.dp)
@@ -230,7 +275,11 @@ fun WebuiSidebar(
                         .fillMaxWidth()
                         .height(30.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .clickable(onClick = onOpenProjects)
+                        .clickable {
+                            accountOpen = false
+                            helpOpen = false
+                            onOpenProjects()
+                        }
                         .padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -245,7 +294,11 @@ fun WebuiSidebar(
                 if (filtered.isEmpty()) {
                     // .list-state{padding:24px 12px;color:faint;text-align:center}
                     Text(
-                        if (connected) "没有对话" else "正在连接 Codex…",
+                        when {
+                            query.isNotBlank() -> "没有匹配的对话"
+                            connected -> "没有对话"
+                            else -> "正在连接 Codex…"
+                        },
                         color = Tokens.Faint,
                         fontSize = 13.sp,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -307,7 +360,10 @@ fun WebuiSidebar(
                                 .weight(1f)
                                 .height(30.dp)
                                 .clip(RoundedCornerShape(10.dp))
-                                .clickable { accountOpen = !accountOpen }
+                                .clickable {
+                                    accountOpen = !accountOpen
+                                    if (accountOpen) helpOpen = false
+                                }
                                 .padding(horizontal = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -333,7 +389,14 @@ fun WebuiSidebar(
                             Modifier
                                 .size(32.dp)
                                 .clip(RoundedCornerShape(10.dp))
-                                .clickable { helpOpen = !helpOpen },
+                                .semantics {
+                                    contentDescription = "帮助"
+                                    role = Role.Button
+                                }
+                                .clickable(role = Role.Button) {
+                                    helpOpen = !helpOpen
+                                    if (helpOpen) accountOpen = false
+                                },
                             contentAlignment = Alignment.Center,
                         ) {
                             WebuiIcon(Svg.circleHelp, Tokens.TextApp, 20.dp)
@@ -374,7 +437,10 @@ fun WebuiSidebar(
                             AccountRow(Svg.search, "个人资料") { accountOpen = false; onSettings() }
                             AccountRow(Svg.info, "用量") { accountOpen = false; onUsage() }
                             AccountRow(Svg.wrench, "设置") { accountOpen = false; onSettings() }
-                            AccountRow(Svg.command, "键盘快捷键") { accountOpen = false; onAction("触屏设备没有键盘快捷键") }
+                            AccountRow(Svg.command, "键盘快捷键") {
+                                accountOpen = false
+                                onAction("外接键盘：Ctrl/⌘+K 新对话，Ctrl/⌘+B 侧栏，Ctrl/⌘+J 底栏")
+                            }
                             AccountSeparator()
                             // .account-menu-status{height:28px;gap:8px;padding:0 8px;font-size:10px}
                             Row(
@@ -410,7 +476,10 @@ fun WebuiSidebar(
                                 .padding(6.dp)
                         ) {
                             AccountRow(Svg.wrench, "设置") { helpOpen = false; onSettings() }
-                            AccountRow(Svg.command, "键盘快捷键") { helpOpen = false; onAction("触屏设备没有键盘快捷键") }
+                            AccountRow(Svg.command, "键盘快捷键") {
+                                helpOpen = false
+                                onAction("外接键盘：Ctrl/⌘+K 新对话，Ctrl/⌘+B 侧栏，Ctrl/⌘+J 底栏")
+                            }
                             AccountRow(Svg.circleHelp, "帮助") { helpOpen = false; onAction("帮助文档见 codex-webui 仓库") }
                         }
                     }
@@ -509,7 +578,11 @@ private fun ThreadItem(
             Modifier
                 .size(22.dp)
                 .clip(RoundedCornerShape(6.dp))
-                .clickable(onClick = onDelete),
+                .semantics {
+                    contentDescription = "删除 ${thread.title}"
+                    role = Role.Button
+                }
+                .clickable(role = Role.Button, onClick = onDelete),
             contentAlignment = Alignment.Center,
         ) {
             WebuiIcon(Svg.x, Tokens.TextApp, 14.dp)
