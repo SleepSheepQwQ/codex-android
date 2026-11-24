@@ -616,6 +616,7 @@ private fun SettingsNavRow(
 @Composable
 private fun SettingsContent(
     modifier: Modifier,
+    page: String,
     showBack: Boolean,
     modelLabel: String,
     effortLabel: String,
@@ -650,24 +651,45 @@ private fun SettingsContent(
                 }
                 // .settings-page-heading h1 {font-size:22px; line-height:28px; font-weight:500}
                 Text(
-                    "通用",
+                    settingsPageTitle(page),
                     color = Tokens.Text,
                     fontSize = 22.sp,
                     fontWeight = FontWeight.Medium,
                 )
             }
 
-            // .settings-section-title {padding:2px 0 8px; font-size:11px; font-weight:600; letter-spacing:.04em}
-            SettingsSectionTitle("权限")
-
-            // 三行真值：Model / Reasoning effort / Approval
-            SettingsValueRow("模型", modelLabel)
-            SettingsValueRow("思考强度", effortLabel)
-            SettingsValueRow("审批", permissionLabel)
-
-            // 其余分组只保留 .settings-section-spaced 占位（不做业务）
-            SettingsSectionTitle("通知", spaced = true)
-            SettingsSectionTitle("外观", spaced = true)
+            when (page) {
+                "profile" -> {
+                    SettingsSectionTitle("账号")
+                    SettingsValueRow("身份", "本地连接")
+                    SettingsValueRow("端点", "ws://127.0.0.1:8765")
+                    SettingsSectionTitle("会话存储", spaced = true)
+                    SettingsValueRow("位置", "~/.codex/sessions")
+                }
+                "keyboard-shortcuts" -> {
+                    SettingsSectionTitle("会话")
+                    ShortcutRow("新对话", "⌘K")
+                    ShortcutRow("发送", "Enter")
+                    ShortcutRow("换行", "Shift+Enter")
+                    ShortcutRow("停止", "Esc")
+                    SettingsSectionTitle("面板", spaced = true)
+                    ShortcutRow("切换侧栏", "⌘B")
+                    ShortcutRow("切换终端", "⌘J")
+                }
+                "general-settings" -> {
+                    // .settings-section-title {padding:2px 0 8px; font-size:11px; font-weight:600; letter-spacing:.04em}
+                    SettingsSectionTitle("权限")
+                    SettingsValueRow("模型", modelLabel)
+                    SettingsValueRow("思考强度", effortLabel)
+                    SettingsValueRow("审批", permissionLabel)
+                    SettingsSectionTitle("通知", spaced = true)
+                    SettingsSectionTitle("外观", spaced = true)
+                }
+                else -> {
+                    SettingsSectionTitle("此页尚未实现")
+                    SettingsValueRow("页面", page)
+                }
+            }
         }
     }
 }
@@ -804,4 +826,37 @@ private fun parentPath(path: String): String {
     if (trimmed.isEmpty()) return "/"
     val idx = trimmed.lastIndexOf('/')
     return if (idx <= 0) "/" else trimmed.substring(0, idx)
+}
+
+/** i18n.js 的设置页标题 */
+private fun settingsPageTitle(page: String): String = when (page) {
+    "general-settings" -> "通用"
+    "profile" -> "个人资料"
+    "keyboard-shortcuts" -> "键盘快捷键"
+    "usage" -> "用量"
+    "notifications" -> "通知"
+    "appearance" -> "外观"
+    else -> "设置"
+}
+
+/** .shortcut-row{height:42px;display:flex;justify-content:space-between;border-bottom:1px solid border-default;12px} */
+@Composable
+private fun ShortcutRow(label: String, keys: String) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(42.dp)
+            .ruleBottom(Tokens.BorderStrong),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, color = Tokens.Text, fontSize = 12.sp, modifier = Modifier.weight(1f))
+        Box(
+            Modifier
+                .roundFrame(Tokens.BorderStrong, 5.dp)
+                .background(Tokens.Fog)
+                .padding(horizontal = 6.dp, vertical = 3.dp)
+        ) {
+            Text(keys, color = Tokens.TextApp, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+        }
+    }
 }
