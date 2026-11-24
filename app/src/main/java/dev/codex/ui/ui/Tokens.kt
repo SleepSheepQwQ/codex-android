@@ -78,10 +78,7 @@ object Tokens {
 
     /* ---------------- 线：颜色与宽度分开 ---------------- */
 
-    val Line = Color(0xFF222222)
-    val LineStrong = Color(0xFF333333)
-
-    /** 线宽（Dp）。注意与颜色区分：颜色用 Line / LineStrong。 */
+    /** 线宽（Dp）。颜色见上方 Line / LineStrong。 */
     val Stroke = 1.dp
     val RuleThick = 2.dp   // 左侧竖线（引用 / 用户消息）
 
