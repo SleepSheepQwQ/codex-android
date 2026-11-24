@@ -2,6 +2,7 @@ package dev.codex.ui.ui.blocks
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -63,38 +64,25 @@ private val UserBubbleGradient = Brush.linearGradient(
 /** 用户消息：右对齐渐变气泡，尾部右下角收窄。 */
 @Composable
 fun UserBubble(block: Block.User) {
+    // 结构化：右对齐 + 1dp 边框 + 平面底，不用渐变或大圆角
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 2.dp),
+        Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.End,
     ) {
-        Box(
+        Text(
+            text = block.text,
+            color = Tokens.TextPrimary,
+            fontSize = Tokens.FontBody,
+            lineHeight = Tokens.LineBody,
             modifier = Modifier
-                .widthIn(max = 320.dp)
-                .clip(
-                    RoundedCornerShape(
-                        topStart = Tokens.RadiusBubble,
-                        topEnd = Tokens.RadiusBubble,
-                        bottomEnd = Tokens.RadiusBubbleTail,
-                        bottomStart = Tokens.RadiusBubble,
-                    )
-                )
-                .background(UserBubbleGradient)
-                .padding(horizontal = Tokens.ScreenPadding, vertical = Tokens.CardPaddingV),
-        ) {
-            Text(
-                text = block.text,
-                color = Tokens.Bg,
-                fontSize = Tokens.FontBody,
-                lineHeight = Tokens.FontBodyLine,
-                fontWeight = FontWeight.Medium,
-            )
-        }
+                .widthIn(max = 340.dp)
+                .border(Tokens.Hairline, Tokens.LineStrong)
+                .background(Tokens.Surface)
+                .padding(horizontal = Tokens.CardPaddingH, vertical = Tokens.CardPaddingV),
+        )
     }
 }
 
-/** 助手消息：左对齐无气泡，全文纯文本渲染。 */
 @Composable
 fun AgentText(block: Block.Agent) {
     if (block.text.isEmpty()) {
