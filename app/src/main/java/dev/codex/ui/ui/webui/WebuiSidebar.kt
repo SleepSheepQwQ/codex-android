@@ -1,0 +1,422 @@
+package dev.codex.ui.ui.webui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.codex.ui.ThreadInfo
+import dev.codex.ui.ui.Tokens
+import dev.codex.ui.ui.canvas.ruleTop
+
+/**
+ * index.html 的 <aside class="sidebar">，逐节点复刻：
+ *
+ *   .sidebar-top
+ *     .sidebar-mode-row > .sidebar-product("Codex") + .sidebar-toolbar-button(search)
+ *     .sidebar-search-panel (hidden) > .sidebar-search-field + .sidebar-search-close
+ *     .sidebar-row.new-task > + "New chat" <kbd>
+ *   .sidebar-scroll { padding:16px 8px 8px }
+ *     .sidebar-row.projects-button > folder + "Projects"
+ *     .thread-list > .thread-group / .thread-item > .thread-name / .list-state
+ *   .sidebar-footer { height:46px }
+ *     .account-menu (absolute bottom:44) > identity / rows / status / logout
+ *     .sidebar-footer-row > .account-button + .sidebar-help-button
+ *     .sidebar-help-menu
+ */
+
+private val SidebarBg = Color(0xFF202020)
+
+@Composable
+fun WebuiSidebar(
+    threads: List<ThreadInfo>,
+    currentThreadId: String?,
+    connected: Boolean,
+    statusText: String,
+    onNewTask: () -> Unit,
+    onSelectThread: (String) -> Unit,
+    onDeleteThread: (String) -> Unit,
+    onRefresh: () -> Unit,
+) {
+    var searchOpen by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    var accountOpen by remember { mutableStateOf(false) }
+    var helpOpen by remember { mutableStateOf(false) }
+
+    val filtered = remember(threads, query) {
+        if (query.isBlank()) threads
+        else threads.filter { it.title.contains(query, ignoreCase = true) || (it.model ?: "").contains(query, true) }
+    }
+
+    Box(
+        Modifier
+            .fillMaxHeight()
+            .width(275.dp)
+            .background(SidebarBg)
+    ) {
+        Column(Modifier.fillMaxSize()) {
+            // ---------- .sidebar-top{display:flex;flex-direction:column;gap:2px;padding:8px} ----------
+            Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                // .sidebar-mode-row{height:32px;margin-left:8px;gap:4px}
+                Row(
+                    Modifier.fillMaxWidth().height(32.dp).padding(start = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    // .sidebar-product{height:32px;gap:4px;margin-left:-8px;padding:0 8px;border-radius:12px}
+                    Row(
+                        Modifier
+                            .height(32.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { }
+                            .padding(horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            "Codex",
+                            color = Tokens.Text,
+                            fontSize = 17.sp,
+                            lineHeight = 24.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        WebuiIcon(Svg.chevronDown, Tokens.Muted, 10.dp)
+                    }
+                    Spacer(Modifier.weight(1f))
+                    // .sidebar-toolbar-button{margin-left:auto} 32x32, icon 16
+                    Box(
+                        Modifier
+                            .size(32.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { searchOpen = !searchOpen },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        WebuiIcon(Svg.search, Tokens.TextApp, 16.dp)
+                    }
+                }
+
+                // .sidebar-search-panel{height:40px;padding:4px;border:1px solid border-default;border-radius:12px}
+                if (searchOpen) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(40.dp)
+                            .roundFrame(Tokens.BorderStrong, 12.dp)
+                            .padding(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        // .sidebar-search-field{height:30px;gap:7px;padding:0 7px}
+                        Row(
+                            Modifier.weight(1f).height(30.dp).padding(horizontal = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        ) {
+                            WebuiIcon(Svg.search, Tokens.TextAppTertiary, 15.dp)
+                            BasicTextField(
+                                value = query,
+                                onValueChange = { query = it },
+                                modifier = Modifier.weight(1f),
+                                textStyle = TextStyle(color = Tokens.Text, fontSize = 14.sp),
+                                cursorBrush = SolidColor(Tokens.Text),
+                                decorationBox = { inner ->
+                                    if (query.isEmpty()) {
+                                        Text("搜索对话", color = Tokens.TextAppTertiary, fontSize = 14.sp)
+                                    }
+                                    inner()
+                                },
+                            )
+                        }
+                        // .sidebar-search-close{28x28;border-radius:8px} icon 14
+                        Box(
+                            Modifier
+                                .size(28.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { searchOpen = false; query = "" },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            WebuiIcon(Svg.x, Tokens.TextAppTertiary, 14.dp)
+                        }
+                    }
+                }
+
+                // .sidebar-row.new-task{height:30px;gap:8px;padding:0 8px;border-radius:10px}
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(30.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable(onClick = onNewTask)
+                        .padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    WebuiIcon(Svg.plus, Tokens.Text, 16.dp)
+                    Text("新对话", color = Tokens.Text, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                    Text("⌘K", color = Tokens.Faint, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                }
+            }
+
+            // ---------- .sidebar-scroll{flex:1;padding:16px 8px 8px} ----------
+            Column(Modifier.weight(1f).fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 16.dp, bottom = 8.dp)) {
+                // .sidebar-row.projects-button{height:30px;gap:8px;padding:0 8px;border-radius:10px}
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(30.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { onRefresh() }
+                        .padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    WebuiIcon(Svg.folderOpen, Tokens.Muted, 16.dp)
+                    Text("项目", color = Tokens.Text, fontSize = 13.sp)
+                }
+
+                Spacer(Modifier.height(4.dp))
+
+                // .thread-list{padding:0;flex:1}
+                if (filtered.isEmpty()) {
+                    // .list-state{padding:24px 12px;color:faint;text-align:center}
+                    Text(
+                        if (connected) "没有对话" else "正在连接 Codex…",
+                        color = Tokens.Faint,
+                        fontSize = 13.sp,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp, horizontal = 12.dp),
+                    )
+                } else {
+                    LazyColumn(Modifier.fillMaxWidth()) {
+                        items(filtered, key = { it.id }) { thread ->
+                            ThreadItem(
+                                thread = thread,
+                                selected = thread.id == currentThreadId,
+                                onClick = { onSelectThread(thread.id) },
+                                onDelete = { onDeleteThread(thread.id) },
+                            )
+                        }
+                    }
+                }
+            }
+
+            // ---------- .sidebar-footer{padding:0 8px} ----------
+            Box(Modifier.fillMaxWidth().ruleTop(Tokens.Border).padding(horizontal = 8.dp)) {
+                Column {
+                    // .sidebar-footer-row{height:46px;gap:2px}
+                    Row(
+                        Modifier.fillMaxWidth().height(46.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        // .account-button{height:30px;gap:8px;padding:0 8px;border-radius:10px}
+                        Row(
+                            Modifier
+                                .weight(1f)
+                                .height(30.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { accountOpen = !accountOpen }
+                                .padding(horizontal = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            // .account-avatar{20x20;border-radius:50%} + .account-initials
+                            Box(
+                                Modifier.size(20.dp).background(Color(0x24A577FF), CircleShape),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text("?", color = Color(0xFFBDA2FF), fontSize = 10.sp, lineHeight = 10.sp)
+                            }
+                            Text(
+                                "设置",
+                                color = Tokens.Text,
+                                fontSize = 13.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        // .sidebar-help-button{32x32;border-radius:10px} icon 20
+                        Box(
+                            Modifier
+                                .size(32.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { helpOpen = !helpOpen },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            WebuiIcon(Svg.circleHelp, Tokens.TextApp, 20.dp)
+                        }
+                    }
+
+                    // .account-menu{left:8;right:8;bottom:44;padding:6;border:1px solid border-default;border-radius:11px;background:panel}
+                    if (accountOpen) {
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .roundFrame(Tokens.BorderStrong, 11.dp)
+                                .background(Tokens.Panel)
+                                .padding(6.dp)
+                        ) {
+                            // .account-menu-identity{display:grid;gap:9px;padding:7px} avatar 30
+                            Row(
+                                Modifier.fillMaxWidth().padding(7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(9.dp),
+                            ) {
+                                Box(
+                                    Modifier.size(30.dp).background(Color(0x24A577FF), CircleShape),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text("?", color = Color(0xFFBDA2FF), fontSize = 12.sp)
+                                }
+                                Column {
+                                    Text("设置", color = Tokens.Text, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                                    Text("local", color = Tokens.TextAppTertiary, fontSize = 10.sp)
+                                }
+                            }
+                            AccountSeparator()
+                            AccountRow(Svg.search, "个人资料") { }
+                            AccountRow(Svg.info, "用量") { }
+                            AccountRow(Svg.wrench, "设置") { }
+                            AccountRow(Svg.command, "键盘快捷键") { }
+                            AccountSeparator()
+                            // .account-menu-status{height:28px;gap:8px;padding:0 8px;font-size:10px}
+                            Row(
+                                Modifier.fillMaxWidth().height(28.dp).padding(horizontal = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Box(
+                                    Modifier.size(6.dp).background(
+                                        if (connected) Tokens.Success else Tokens.Warning,
+                                        CircleShape,
+                                    )
+                                )
+                                Text(if (connected) "已连接" else statusText, color = Tokens.TextAppTertiary, fontSize = 10.sp)
+                            }
+                            AccountSeparator()
+                            AccountRow(Svg.x, "退出登录") { }
+                        }
+                    }
+
+                    // .sidebar-help-menu{width:210px;padding:6px;border-radius:11px}
+                    if (helpOpen) {
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .roundFrame(Tokens.BorderStrong, 11.dp)
+                                .background(Tokens.Panel)
+                                .padding(6.dp)
+                        ) {
+                            AccountRow(Svg.wrench, "设置") { helpOpen = false }
+                            AccountRow(Svg.command, "键盘快捷键") { helpOpen = false }
+                            AccountRow(Svg.circleHelp, "帮助") { helpOpen = false }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AccountSeparator() {
+    // .account-menu-separator{height:1px;margin:4px 2px;background:border-default}
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 2.dp, vertical = 4.dp)
+            .height(1.dp)
+            .background(Tokens.BorderStrong)
+    )
+}
+
+@Composable
+private fun AccountRow(svg: String, label: String, onClick: () -> Unit) {
+    // .account-menu-row{height:32px;gap:9px;padding:0 8px;border-radius:7px;font-size:12px;color:text-secondary}
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(32.dp)
+            .clip(RoundedCornerShape(7.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(9.dp),
+    ) {
+        WebuiIcon(svg, Tokens.TextApp, 15.dp)
+        Text(label, color = Tokens.TextApp, fontSize = 12.sp)
+    }
+}
+
+/** .thread-item{height:30px;gap:8px;padding:0 8px 0 32px;border-radius:10px;font-size:14px} */
+@Composable
+private fun ThreadItem(
+    thread: ThreadInfo,
+    selected: Boolean,
+    onClick: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(30.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (selected) Tokens.Selection else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(start = 32.dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        // .thread-name{font-size:14px;line-height:20px}
+        Text(
+            thread.title,
+            color = if (selected) Tokens.Text else Tokens.TextApp,
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        // .thread-delete{22x22;border-radius:6px;color:text-secondary} icon 14
+        Box(
+            Modifier
+                .size(22.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .clickable(onClick = onDelete),
+            contentAlignment = Alignment.Center,
+        ) {
+            WebuiIcon(Svg.x, Tokens.TextApp, 14.dp)
+        }
+    }
+}

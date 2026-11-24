@@ -96,6 +96,10 @@ fun WebuiApp(
     onPickEffort: (String) -> Unit,
     onPickPermission: (String) -> Unit,
     onOpenThreads: () -> Unit,
+    threads: List<dev.codex.ui.ThreadInfo> = emptyList(),
+    currentThreadId: String? = null,
+    onSelectThread: (String) -> Unit = {},
+    onDeleteThread: (String) -> Unit = {},
 ) {
     var sidebarOpen by remember { mutableStateOf(false) }
     var permissionMenu by remember { mutableStateOf(false) }
@@ -192,12 +196,15 @@ fun WebuiApp(
                     .background(Color(0x66000000))
                     .clickable { sidebarOpen = false }
             )
-            SidebarDrawer(
+            WebuiSidebar(
+                threads = threads,
+                currentThreadId = currentThreadId,
                 connected = connected,
-                status = status,
+                statusText = status,
                 onNewTask = { sidebarOpen = false; onNewTask() },
-                onOpenThreads = { sidebarOpen = false; onOpenThreads() },
-                onClose = { sidebarOpen = false },
+                onSelectThread = { sidebarOpen = false; onSelectThread(it) },
+                onDeleteThread = onDeleteThread,
+                onRefresh = onOpenThreads,
             )
         }
     }
@@ -222,7 +229,7 @@ private fun TopAction(
 }
 
 /** 圆角 1dp 描边（Canvas 绘制；Compose 的 border 不能和 clip 共用同一边）。 */
-private fun Modifier.roundFrame(color: Color, radius: Dp): Modifier = drawBehind {
+internal fun Modifier.roundFrame(color: Color, radius: Dp): Modifier = drawBehind {
     val w = 1.dp.toPx()
     drawRoundRect(
         color = color,
@@ -231,80 +238,6 @@ private fun Modifier.roundFrame(color: Color, radius: Dp): Modifier = drawBehind
         cornerRadius = CornerRadius(radius.toPx()),
         style = Stroke(w),
     )
-}
-
-/** .sidebar { width:min(275px, 100vw-32px); background:#202020; top:46px } */
-@Composable
-private fun SidebarDrawer(
-    connected: Boolean,
-    status: String,
-    onNewTask: () -> Unit,
-    onOpenThreads: () -> Unit,
-    onClose: () -> Unit,
-) {
-    Column(
-        Modifier
-            .fillMaxHeight()
-            .width(275.dp)
-            .background(SidebarBg)
-            .ruleBottom(Tokens.Border),
-    ) {
-        // .sidebar-top { gap:2px; padding:8px }
-        Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            // .sidebar-product { 17px/600 + chevron }
-            Row(
-                Modifier.fillMaxWidth().height(30.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("Codex", color = Tokens.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.width(4.dp))
-                WebuiIcon(Svg.chevronDown, Tokens.Faint, 14.dp)
-            }
-            // .sidebar-row.new-task { height:30; gap:8; padding:0 8; radius:10 }
-            SidebarRow(icon = { WebuiIcon(Svg.plus, Tokens.Text, 16.dp) },
-                label = "新对话",
-                onClick = onNewTask)
-        }
-
-        // .sidebar-scroll
-        Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
-            SidebarRow(
-                icon = { WebuiIcon(Svg.folderOpen, Tokens.Muted, 16.dp) },
-                label = "项目",
-                onClick = onOpenThreads,
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                if (connected) "已连接 Codex" else "正在连接 Codex…",
-                color = Tokens.Faint,
-                fontSize = 11.sp,
-                modifier = Modifier.padding(start = 8.dp, top = 8.dp, bottom = 8.dp),
-            )
-        }
-
-        // .sidebar-footer { padding:0 8px } + 顶部 1px
-        Column(Modifier.fillMaxWidth().ruleTop(Tokens.Border).padding(8.dp)) {
-            Row(
-                Modifier.fillMaxWidth().height(30.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    Modifier.size(20.dp).background(Color(0x24A577FF), CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text("?", color = Color(0xFFBDA2FF), fontSize = 10.sp)
-                }
-                Spacer(Modifier.width(8.dp))
-                Text("设置", color = Tokens.Text, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                Box(
-                    Modifier.size(6.dp).background(
-                        if (connected) Tokens.Success else Tokens.Warning,
-                        CircleShape,
-                    )
-                )
-            }
-        }
-    }
 }
 
 @Composable
