@@ -20,6 +20,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -31,6 +33,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.Color
+import dev.codex.ui.ui.canvas.ruleEnd
+import dev.codex.ui.ui.canvas.ruleBottom
 import dev.codex.ui.ui.webui.roundFrame
 import dev.codex.ui.ui.Tokens
 import dev.codex.ui.ui.canvas.Rule
@@ -356,6 +360,9 @@ private fun TableRow(cells: List<String>, header: Boolean, columns: Int) {
                     .weight(1f)
                     .fillMaxHeight()
                     .background(if (header) Tokens.Surface else Color.Transparent)
+                    // th,td{border:1px solid var(--border)} —— 单元格右边线 + 底线
+                    .ruleEnd(Tokens.Border)
+                    .ruleBottom(Tokens.Border)
                     .padding(horizontal = 8.dp, vertical = 6.dp)
             ) {
                 Text(
@@ -459,8 +466,15 @@ private fun inline(raw: String): AnnotatedString = buildAnnotatedString {
                 val urlEnd = raw.indexOf(')', close + 2)
                 if (urlEnd > close) {
                     val label = raw.substring(i + 1, close)
+                    val url = raw.substring(close + 2, urlEnd).trim()
                     // .message-text a { color: var(--app-link); text-decoration: none }
-                    pushStyle(SpanStyle(color = Tokens.Link))
+                    // 可点击：LinkAnnotation 由 Compose 交给系统打开
+                    pushLink(
+                        LinkAnnotation.Url(
+                            url = url,
+                            styles = TextLinkStyles(style = SpanStyle(color = Tokens.Link)),
+                        )
+                    )
                     append(label)
                     pop()
                     i = urlEnd + 1
