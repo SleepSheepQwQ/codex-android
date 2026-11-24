@@ -93,6 +93,7 @@ fun WebuiApp(
     usagePercent: Float? = null,
     usageText: String? = null,
     threads: List<dev.codex.ui.ThreadInfo> = emptyList(),
+    sideTasks: List<dev.codex.ui.SideTask> = emptyList(),
     currentThreadId: String? = null,
     onSelectThread: (String) -> Unit = {},
     onDeleteThread: (String) -> Unit = {},
@@ -282,7 +283,12 @@ fun WebuiApp(
             WebuiSidePanel(
                 visible = sidePanelOpen,
                 changeCount = 0,
+                sideTasks = sideTasks,
                 onClose = { sidePanelOpen = false },
+                onOpenSideTask = { id ->
+                    sidePanelOpen = false
+                    onSelectThread(id)
+                },
                 onAction = { toastText = it },
             )
         }

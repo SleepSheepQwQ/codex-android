@@ -126,4 +126,5 @@ object Svg {
     const val command = """<path d="M18 9a3 3 0 1 0-3-3v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3Z"/>"""
     const val terminal = """<polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/>"""
     const val fileDiff = """<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M9 10h6"/><path d="M12 13V7"/><path d="M9 17h6"/>"""
+    const val messageSquare = """<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>"""
 }

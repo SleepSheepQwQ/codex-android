@@ -66,6 +66,7 @@ class MainActivity : ComponentActivity() {
                         usagePercent = state.usagePercent,
                         usageText = state.usage,
                         threads = state.threads,
+                        sideTasks = state.sideTasks,
                         currentThreadId = state.threadId,
                         onSelectThread = { vm.openThread(it) },
                         onDeleteThread = { vm.deleteThread(it) },

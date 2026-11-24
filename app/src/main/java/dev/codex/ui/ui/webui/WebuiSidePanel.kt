@@ -14,7 +14,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -27,6 +29,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.codex.ui.SideTask
 import dev.codex.ui.ui.Tokens
 import dev.codex.ui.ui.canvas.ruleBottom
 
@@ -47,7 +50,9 @@ import dev.codex.ui.ui.canvas.ruleBottom
 fun WebuiSidePanel(
     visible: Boolean,
     changeCount: Int,
+    sideTasks: List<SideTask> = emptyList(),
     onClose: () -> Unit,
+    onOpenSideTask: (String) -> Unit = {},
     onAction: (String) -> Unit,
 ) {
     if (!visible) return
@@ -75,6 +80,13 @@ fun WebuiSidePanel(
             ) {
                 SidePanelTab("新标签页", active = tab == "launcher") { tab = "launcher" }
                 SidePanelTab("审查", count = changeCount, active = tab == "review") { tab = "review" }
+                if (sideTasks.isNotEmpty()) {
+                    SidePanelTab(
+                        "侧任务",
+                        count = sideTasks.size,
+                        active = tab == "side-tasks",
+                    ) { tab = "side-tasks" }
+                }
             }
             // .side-panel-tools{gap:1px}
             Row(horizontalArrangement = Arrangement.spacedBy(1.dp)) {
@@ -91,7 +103,12 @@ fun WebuiSidePanel(
         }
 
         when (tab) {
-            "launcher" -> Launcher(onAction)
+            "launcher" -> Launcher(
+                sideTaskCount = sideTasks.size,
+                onShowSideTasks = { tab = "side-tasks" },
+                onAction = onAction,
+            )
+            "side-tasks" -> SideTaskList(sideTasks, onOpenSideTask)
             else -> UtilityEmpty(onAction)
         }
     }
@@ -125,7 +142,11 @@ private fun SidePanelTab(label: String, count: Int = 0, active: Boolean, onClick
 
 /** .side-panel-launcher{padding:8px} + 动作列表 */
 @Composable
-private fun Launcher(onAction: (String) -> Unit) {
+private fun Launcher(
+    sideTaskCount: Int,
+    onShowSideTasks: () -> Unit,
+    onAction: (String) -> Unit,
+) {
     Column(Modifier.fillMaxSize().padding(8.dp)) {
         Column(
             Modifier.fillMaxWidth().widthIn(max = 576.dp),
@@ -134,6 +155,68 @@ private fun Launcher(onAction: (String) -> Unit) {
             LauncherAction(Svg.terminal, "终端") { onAction("终端需要 Termux 侧 PTY 支持") }
             LauncherAction(Svg.search, "浏览器") { onAction("内置浏览器需要 WebView") }
             LauncherAction(Svg.fileDiff, "文件与变更") { onAction("审阅需要 diff 数据源") }
+            if (sideTaskCount > 0) {
+                LauncherAction(Svg.messageSquare, "侧任务 ($sideTaskCount)", onShowSideTasks)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SideTaskList(
+    tasks: List<SideTask>,
+    onOpen: (String) -> Unit,
+) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        tasks.forEach { task ->
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(Tokens.Fog)
+                    .clickable { onOpen(task.threadId) }
+                    .padding(horizontal = 10.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(9.dp),
+            ) {
+                WebuiIcon(Svg.messageSquare, Tokens.TextApp, 16.dp)
+                Column(
+                    Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        task.title,
+                        color = Tokens.Text,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (task.subtitle.isNotBlank()) {
+                        Text(
+                            task.subtitle,
+                            color = Tokens.Faint,
+                            fontSize = 10.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                Text(
+                    task.status,
+                    color = if (task.status in setOf("failed", "errored", "interrupted")) {
+                        Tokens.Danger
+                    } else {
+                        Tokens.TextAppTertiary
+                    },
+                    fontSize = 9.5.sp,
+                )
+            }
         }
     }
 }
