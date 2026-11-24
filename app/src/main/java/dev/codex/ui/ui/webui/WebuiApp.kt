@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -107,6 +108,9 @@ fun WebuiApp(
 ) {
     var sidebarOpen by remember { mutableStateOf(false) }
     var summaryOpen by remember { mutableStateOf(false) }
+    var settingsOpen by remember { mutableStateOf(false) }
+    var folderOpen by remember { mutableStateOf(false) }
+    var toastText by remember { mutableStateOf<String?>(null) }
 
     Box(Modifier.fillMaxSize().background(Tokens.Bg)) {
         Column(Modifier.fillMaxSize()) {
@@ -155,9 +159,9 @@ fun WebuiApp(
                     TopAction(Svg.panelLeft, "Toggle sidebar") {
                         sidebarOpen = !sidebarOpen
                     }
-                    TopAction(Svg.panelBottom, "Toggle terminal panel") { }
+                    TopAction(Svg.panelBottom, "Toggle terminal panel") { toastText = "终端面板需要 Termux 侧 PTY 支持" }
                     TopAction(Svg.info, "Toggle summary") { summaryOpen = true }
-                    TopAction(Svg.panelRight, "Toggle side panel") { }
+                    TopAction(Svg.panelRight, "Toggle side panel") { toastText = "侧面板需要文件/审阅数据源" }
                 }
             }
 
@@ -195,6 +199,9 @@ fun WebuiApp(
                     onPickEffort = onPickEffort,
                     onPickPermission = onPickPermission,
                     usagePercent = usagePercent,
+                    onAdd = { toastText = "附件需要文件选择器与附件协议支持" },
+                    onProject = { folderOpen = true },
+                    onMic = { toastText = "语音输入需要 RECORD_AUDIO 权限" },
                 )
             }
         }
@@ -207,6 +214,29 @@ fun WebuiApp(
                     .background(Color(0x66000000))
                     .clickable { sidebarOpen = false }
             )
+            // 设置 / 项目选择 / toast
+            WebuiSettingsDialog(
+                visible = settingsOpen,
+                modelLabel = modelLabel,
+                effortLabel = effortLabel,
+                permissionLabel = permissionLabel,
+                onClose = { settingsOpen = false },
+            )
+            WebuiFolderDialog(
+                visible = folderOpen,
+                currentPath = threadPath.ifBlank { "/" },
+                entries = emptyList(),
+                onPick = { folderOpen = false },
+                onClose = { folderOpen = false },
+            )
+            WebuiToast(text = toastText)
+            LaunchedEffect(toastText) {
+                if (toastText != null) {
+                    kotlinx.coroutines.delay(2200)
+                    toastText = null
+                }
+            }
+
             // .summary-panel（手机：fixed inset 46 0 0）
             WebuiSummaryPanel(
                 visible = summaryOpen,
@@ -227,6 +257,7 @@ fun WebuiApp(
                 onSelectThread = { sidebarOpen = false; onSelectThread(it) },
                 onDeleteThread = onDeleteThread,
                 onRefresh = onOpenThreads,
+                onSettings = { settingsOpen = true },
             )
         }
     }
@@ -262,9 +293,7 @@ internal fun Modifier.roundFrame(color: Color, radius: Dp): Modifier = drawBehin
     )
 }
 
-@Composable
-private fun SidebarRow(
-    icon: @Composable () -> Unit,
+@Composable () -> Unit,
     label: String,
     onClick: () -> Unit,
 ) {
@@ -283,186 +312,3 @@ private fun SidebarRow(
 }
 
 /** .composer { border:1px solid var(--app-border-default); border-radius:18px; background:#242424 } */
-@Composable
-private fun ComposerCard(
-    input: String,
-    onInput: (String) -> Unit,
-    busy: Boolean,
-    modelLabel: String,
-    effortLabel: String,
-    permissionLabel: String,
-    permissionOpen: Boolean,
-    onTogglePermission: () -> Unit,
-    onSend: () -> Unit,
-    onPickPermission: (String) -> Unit,
-) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(Tokens.Surface)
-            .roundFrame(Tokens.BorderStrong, 18.dp)
-    ) {
-        // textarea { min-height:54px; padding:13px 14px 7px; font-size:14px; line-height:1.45 }
-        BasicTextField(
-            value = input,
-            onValueChange = onInput,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 14.dp, end = 14.dp, top = 13.dp, bottom = 7.dp),
-            textStyle = TextStyle(
-                color = Tokens.Text,
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
-            ),
-            cursorBrush = SolidColor(Tokens.Text),
-            maxLines = 6,
-            decorationBox = { inner ->
-                Box(Modifier.fillMaxWidth().heightIn(min = 54.dp)) {
-                    if (input.isEmpty()) {
-                        Text("交给 Codex 处理", color = Tokens.Faint, fontSize = 14.sp)
-                    }
-                    inner()
-                }
-            },
-        )
-
-        // .composer-footer { min-height:43px; gap:6px; padding:4px 7px 7px }
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 43.dp)
-                .padding(start = 7.dp, end = 7.dp, top = 4.dp, bottom = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            // .composer-circle-button (add)
-            CircleButton(Svg.plus, "Attach files and folders") { }
-
-            // .composer-text-button (project)
-            TextChip(icon = Svg.folderOpen, label = "codex-webui") { }
-
-            // .composer-text-button.approval-control (permission)
-            Box {
-                TextChip(
-                    icon = Svg.shield,
-                    label = permissionLabel,
-                    onClick = onTogglePermission,
-                )
-                if (permissionOpen) {
-                    Column(
-                        Modifier
-                            .width(220.dp)
-                            .background(MenuBg)
-                            .roundFrame(Tokens.BorderStrong, 12.dp)
-                            .padding(6.dp)
-                    ) {
-                        listOf(
-                            "请求审批" to "ask",
-                            "代我审批" to "guardian",
-                            "完全访问权限" to "full",
-                        ).forEach { (label, id) ->
-                            Text(
-                                label,
-                                color = Tokens.Text,
-                                fontSize = 12.sp,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { onPickPermission(id) }
-                                    .padding(horizontal = 10.dp, vertical = 9.dp),
-                            )
-                        }
-                    }
-                }
-            }
-
-            // .composer-text-button.model-trigger { model + effort + chevron }
-            Row(
-                Modifier
-                    .height(30.dp)
-                    .padding(horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    modelLabel,
-                    color = Tokens.Muted,
-                    fontSize = 10.5.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.widthIn(max = 100.dp),
-                )
-                Spacer(Modifier.width(4.dp))
-                Text(effortLabel, color = Tokens.Faint, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
-                Spacer(Modifier.width(4.dp))
-                WebuiIcon(Svg.chevronDown, Tokens.Faint, 14.dp)
-            }
-
-            Spacer(Modifier.weight(1f))
-
-            // .composer-right: mic + send
-            CircleButton(Svg.mic, "Start dictation") { }
-            // .send-button { 32x32; radius:9; background:#ececec; color:#171717 }
-            Box(
-                Modifier
-                    .size(32.dp)
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(Tokens.SendButtonBg)
-                    .clickable(onClick = onSend),
-                contentAlignment = Alignment.Center,
-            ) {
-                WebuiIcon(
-                    if (busy) Svg.square else Svg.arrowUp,
-                    Color(0xFF171717),
-                    16.dp,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun CircleButton(
-    svg: String,
-    desc: String,
-    onClick: () -> Unit,
-) {
-    // .composer-circle-button { 30x30; radius 8 }
-    Box(
-        Modifier
-            .size(30.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        WebuiIcon(svg, Tokens.Muted, 16.dp)
-    }
-}
-
-@Composable
-private fun TextChip(
-    icon: String,
-    label: String,
-    onClick: () -> Unit,
-) {
-    // .composer-text-button { height:30; gap:5; padding:0 8; radius:8; font:10.5 }
-    Row(
-        Modifier
-            .height(30.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
-    ) {
-        WebuiIcon(icon, Tokens.Muted, 14.dp)
-        Text(
-            label,
-            color = Tokens.Muted,
-            fontSize = 10.5.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.widthIn(max = 96.dp),
-        )
-        WebuiIcon(Svg.chevronDown, Tokens.Faint, 12.dp)
-    }
-}

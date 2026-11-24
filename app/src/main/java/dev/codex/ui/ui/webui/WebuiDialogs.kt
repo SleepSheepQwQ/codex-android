@@ -128,6 +128,7 @@ fun WebuiFolderDialog(
     entries: List<String>,
     onPick: (String) -> Unit,
     onClose: () -> Unit,
+    onNavigate: (String) -> Unit = {},
 ) {
     if (!visible) return
 
@@ -203,14 +204,14 @@ fun WebuiFolderDialog(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        DialogIconButton(Svg.arrowUp, onClick = { })
+                        DialogIconButton(Svg.arrowUp, onClick = { onNavigate(parentPath(pathText)) })
                         FolderPathField(
                             value = pathText,
                             onValueChange = { pathText = it },
                             modifier = Modifier.weight(1f),
                         )
                         // .folder-go {height:32px; padding:0 12px; radius:7; background:#ececec; color:#171717}
-                        FlatButton("前往", primary = true, onClick = { })
+                        FlatButton("前往", primary = true, onClick = { onNavigate(pathText) })
                     }
 
                     // ---------- .folder-list {flex:1; overflow:auto; padding:7px} ----------
@@ -796,3 +797,11 @@ private val SettingsNavGroups: List<Pair<String, List<SettingsNavItem>>> = listO
         SettingsNavItem("data-controls", "已归档的对话", Glyph.list),
     ),
 )
+
+/** 地址栏「上箭头」：去掉最后一段（根目录保持不动）。 */
+private fun parentPath(path: String): String {
+    val trimmed = path.trimEnd('/')
+    if (trimmed.isEmpty()) return "/"
+    val idx = trimmed.lastIndexOf('/')
+    return if (idx <= 0) "/" else trimmed.substring(0, idx)
+}

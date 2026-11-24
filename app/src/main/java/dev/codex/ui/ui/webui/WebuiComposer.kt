@@ -100,6 +100,9 @@ fun WebuiComposer(
     onPickEffort: (String) -> Unit,
     onPickPermission: (String) -> Unit,
     usagePercent: Float? = null,
+    onAdd: () -> Unit = {},
+    onProject: () -> Unit = {},
+    onMic: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     // 一次只开一个菜单（web 上 permission/model 也互斥）
@@ -110,6 +113,10 @@ fun WebuiComposer(
 
     val screenWidth = LocalConfiguration.current.screenWidthDp.dp
     val screenHeight = LocalConfiguration.current.screenHeightDp.dp
+    // @media(max-width:720px){.utility-button span:not(.icon-slot),#effortSelect{display:none}
+    //   .model-trigger{width:42px;padding:0}.model-trigger>span:first-child{display:none}
+    //   .workspace-button #workspaceName{max-width:76px}}
+    val compact = screenWidth < 720.dp
     // 最终值：.permission-menu{width:auto} / .model-menu{width:224px}；小屏时按窗口收窄
     val permissionMenuWidth = minOf(224.dp, screenWidth - 16.dp)
     val modelMenuWidth = minOf(224.dp, screenWidth - 16.dp)
@@ -191,7 +198,7 @@ fun WebuiComposer(
                         Modifier
                             .size(28.dp)
                             .clip(CircleShape)
-                            .clickable { },
+                            .clickable(onClick = onAdd),
                         contentAlignment = Alignment.Center,
                     ) {
                         // .composer-circle-button{color:var(--app-text-secondary)}
@@ -205,17 +212,17 @@ fun WebuiComposer(
                             label = "codex-webui",
                             chevron = true,
                             expanded = false,
-                            labelMax = 190.dp,
+                            labelMax = if (compact) 76.dp else 190.dp,
                             padStart = 5.dp,
                             padEnd = 5.dp,
-                            onClick = { },
+                            onClick = onProject,
                         )
                     }
 
                     // .permission-picker
                     PermissionPicker(
                         open = openMenu == ComposerMenu.Permission,
-                        label = permissionLabel.ifBlank { "请求审批" },
+                        label = if (compact) "" else permissionLabel.ifBlank { "请求审批" },
                         current = permission,
                         width = permissionMenuWidth,
                         maxHeight = menuMaxHeight,
@@ -230,8 +237,8 @@ fun WebuiComposer(
                     ModelPicker(
                         modifier = Modifier.weight(1f, fill = false),
                         open = openMenu == ComposerMenu.Model,
-                        modelLabel = modelLabel,
-                        effortLabel = effortLabel,
+                        modelLabel = if (compact) "" else modelLabel,
+                        effortLabel = if (compact) "" else effortLabel,
                         models = models,
                         effort = effort,
                         effortOptions = effortOptions,
@@ -261,7 +268,7 @@ fun WebuiComposer(
                         Modifier
                             .size(Tokens.ButtonH)
                             .clip(RoundedCornerShape(Tokens.RadiusButton))
-                            .clickable { },
+                            .clickable(onClick = onMic),
                         contentAlignment = Alignment.Center,
                     ) {
                         WebuiIcon(Svg.mic, Tokens.TextApp, 16.dp)

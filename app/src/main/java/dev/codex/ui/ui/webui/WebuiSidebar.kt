@@ -70,6 +70,7 @@ fun WebuiSidebar(
     onSelectThread: (String) -> Unit,
     onDeleteThread: (String) -> Unit,
     onRefresh: () -> Unit,
+    onSettings: () -> Unit = {},
 ) {
     var searchOpen by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
@@ -106,7 +107,7 @@ fun WebuiSidebar(
                         Modifier
                             .height(32.dp)
                             .clip(RoundedCornerShape(12.dp))
-                            .clickable { }
+                            .clickable { /* productModeButton：webui 打开模式菜单，本地只有 Codex 一种模式 */ }
                             .padding(horizontal = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -333,7 +334,7 @@ fun WebuiSidebar(
                             AccountSeparator()
                             AccountRow(Svg.search, "个人资料") { }
                             AccountRow(Svg.info, "用量") { }
-                            AccountRow(Svg.wrench, "设置") { }
+                            AccountRow(Svg.wrench, "设置") { accountOpen = false; onSettings() }
                             AccountRow(Svg.command, "键盘快捷键") { }
                             AccountSeparator()
                             // .account-menu-status{height:28px;gap:8px;padding:0 8px;font-size:10px}
