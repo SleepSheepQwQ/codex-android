@@ -134,7 +134,7 @@ fun ThinkCard(block: Block.Think) {
                     text = if (block.streaming) {
                         "思考中…"
                     } else {
-                        "已思考 · ${block.text.length} 字"
+                        if (block.text.isBlank()) "已思考" else "已思考 · ${block.text.length} 字"
                     },
                     color = Tokens.TextSecondary,
                     fontSize = Tokens.FontMeta,

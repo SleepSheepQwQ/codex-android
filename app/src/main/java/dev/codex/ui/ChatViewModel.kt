@@ -378,15 +378,21 @@ class ChatViewModel : ViewModel() {
             }
 
             "reasoning" -> {
+                // 历史重放走的是 item/completed，content 里已有全文，必须在这里读出来；
+                // 否则会建出一个 0 字的思考块（截图上的"已思考 · 0 字"）。
+                val merged = (item["content"] as? JsonArray)
+                    ?.joinToString("\n") { element ->
+                        if (element is JsonPrimitive) element.content else ""
+                    }
+                    .orEmpty()
                 if (existing is Block.Think) {
-                    val merged = (item["content"] as? JsonArray)?.joinToString("\n") { c ->
-                        if (c is JsonPrimitive) c.content else ""
-                    } ?: ""
                     if (completed && merged.isNotBlank()) {
                         mutate(id) { (it as Block.Think).copy(text = merged, streaming = false) }
                     }
                 } else if (existing == null) {
-                    update { it.copy(blocks = it.blocks + Block.Think(id, "", streaming = !completed)) }
+                    update {
+                        it.copy(blocks = it.blocks + Block.Think(id, merged, streaming = !completed))
+                    }
                 }
             }
 
