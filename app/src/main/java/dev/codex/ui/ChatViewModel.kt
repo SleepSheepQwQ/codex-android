@@ -17,6 +17,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
@@ -331,9 +332,6 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     )
                     return
                 }
-                if (_state.value.permission == "full-access" && autoAccept(event)) {
-                    return
-                }
                 val block = Block.Ask(
                     key = "ask-${event.id}",
                     requestId = event.id,
@@ -343,21 +341,6 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 update { it.copy(blocks = it.blocks + block) }
             }
         }
-    }
-
-    private fun autoAccept(event: CodexEvent.Ask): Boolean {
-        val ask = Block.Ask(
-            key = "ask-${event.id}",
-            requestId = event.id,
-            method = event.method,
-            params = event.params,
-        )
-        val decision = if (event.method.endsWith("permissions/requestApproval")) {
-            "acceptForSession"
-        } else {
-            "accept"
-        }
-        return client.respond(event.id, approvalResult(ask, decision))
     }
 
     private fun onNote(method: String, params: JsonObject) {
@@ -839,6 +822,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                         _state.value.effort?.let { put("effort", it) }
                         // 与 webui 一致：turn 级策略随每条消息下发
                         val mode = permissionMode()
+                        put("permissions", JsonNull)
                         put("approvalPolicy", mode.approvalPolicy)
                         put("approvalsReviewer", mode.approvalsReviewer)
                         put("sandboxPolicy", sandboxPolicyJson(mode.sandbox, _state.value.cwd))
