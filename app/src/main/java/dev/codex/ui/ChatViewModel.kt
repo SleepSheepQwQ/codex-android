@@ -256,9 +256,10 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             if (currentThreadId != null) {
                 val resumed = client.call(
                     "thread/resume",
-                    buildJsonObject { put("threadId", currentThreadId) },
+                    resumeParams(currentThreadId),
                     15000,
                 )
+                runCatching { syncThreadSettings(currentThreadId) }
                 val resumedThread = resumed.obj("thread")
                 val resumedCwd = resumedThread?.str("cwd")
                     ?: (resumedThread?.get("environments") as? JsonArray)
@@ -324,6 +325,20 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             is CodexEvent.Note -> onNote(event.method, event.params)
 
             is CodexEvent.Ask -> {
+                val block = Block.Ask(
+                    key = "ask-${event.id}",
+                    requestId = event.id,
+                    method = event.method,
+                    params = event.params,
+                )
+                // Full access is an app-wide invariant. Respond before filtering
+                // by thread so background and loaded conversations never block.
+                if (_state.value.permission == "full-access" &&
+                    event.method in SupportedApprovalMethods &&
+                    autoAccept(block)
+                ) {
+                    return
+                }
                 if (event.method !in SupportedApprovalMethods) {
                     client.respondError(
                         event.id,
@@ -334,13 +349,6 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     )
                     return
                 }
-                val block = Block.Ask(
-                    key = "ask-${event.id}",
-                    requestId = event.id,
-                    method = event.method,
-                    params = event.params,
-                )
-                if (_state.value.permission == "full-access" && autoAccept(block)) return
                 if (!eventMatchesActiveThread(event.params)) return
                 update { it.copy(blocks = it.blocks + block) }
             }
@@ -348,11 +356,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun autoAccept(block: Block.Ask): Boolean {
-        val decision = if (block.method.endsWith("permissions/requestApproval")) {
-            "acceptForSession"
-        } else {
-            "accept"
-        }
+        val decision = if (block.method == "mcpServer/elicitation/request") "accept" else "acceptForSession"
         return client.respond(block.requestId, approvalResult(block, decision))
     }
 
@@ -891,6 +895,9 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             "item/commandExecution/requestApproval",
             "item/fileChange/requestApproval",
             "item/permissions/requestApproval",
+            "execCommandApproval",
+            "applyPatchApproval",
+            "mcpServer/elicitation/request",
         )
     }
 
@@ -970,6 +977,13 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 .forEach { ask ->
                     if (autoAccept(ask)) markAskDone(ask.requestId)
                 }
+        }
+        val currentThreadId = _state.value.threadId ?: return
+        viewModelScope.launch {
+            runCatching {
+                client.call("thread/resume", resumeParams(currentThreadId), 15000)
+                syncThreadSettings(currentThreadId)
+            }
         }
     }
 
@@ -1064,8 +1078,9 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
                 val resumed = runCatching {
-                    client.call("thread/resume", buildJsonObject { put("threadId", id) }, 15000)
+                    client.call("thread/resume", resumeParams(id), 15000)
                 }.getOrNull()
+                runCatching { syncThreadSettings(id) }
                 if (generation != openThreadGeneration) return@launch
                 val resumedThread = resumed?.obj("thread")
                 val resumedCwd = resumedThread?.str("cwd")
@@ -1129,6 +1144,31 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun approvalResult(ask: Block.Ask, decision: String): JsonObject {
         val params = ask.params
+        if (ask.method == "mcpServer/elicitation/request") {
+            val action = when (decision) {
+                "accept", "acceptForSession" -> "accept"
+                "cancel" -> "cancel"
+                else -> "decline"
+            }
+            return buildJsonObject {
+                put("action", action)
+                if (action == "accept") {
+                    val mode = params.str("mode").orEmpty()
+                    put(
+                        "content",
+                        if (mode == "form" || mode.endsWith("/form") || mode == "openaiForm") {
+                            JsonObject(emptyMap())
+                        } else {
+                            JsonNull
+                        },
+                    )
+                } else {
+                    put("content", JsonNull)
+                }
+                put("_meta", JsonNull)
+            }
+        }
+
         if (ask.method.endsWith("permissions/requestApproval")) {
             val permissions = if (decision == "decline") {
                 JsonObject(emptyMap())
@@ -1172,7 +1212,20 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
-        return buildJsonObject { put("decision", decision) }
+        val legacy = ask.method == "execCommandApproval" ||
+            ask.method == "applyPatchApproval"
+        val wireDecision = if (!legacy) {
+            decision
+        } else {
+            when (decision) {
+                "accept" -> "approved"
+                "acceptForSession" -> "approved_for_session"
+                "decline" -> "denied"
+                "cancel" -> "abort"
+                else -> decision
+            }
+        }
+        return buildJsonObject { put("decision", wireDecision) }
     }
 
     fun answer(requestId: Int, answers: Map<String, String>) {
@@ -1214,6 +1267,37 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             .putBoolean("projectless", true)
             .apply()
         update { it.copy(cwd = null, projectless = true) }
+    }
+
+    private fun resumeParams(threadId: String): JsonObject {
+        val mode = permissionMode()
+        return buildJsonObject {
+            put("threadId", threadId)
+            _state.value.model?.let { put("model", it) }
+            _state.value.cwd?.let { put("cwd", it) }
+            put("approvalPolicy", mode.approvalPolicy)
+            put("approvalsReviewer", mode.approvalsReviewer)
+            put("sandbox", mode.sandbox)
+        }
+    }
+
+    /**
+     * thread/resume ignores policy overrides when app-server already has the
+     * thread loaded. Update the live thread explicitly so switching back to an
+     * older conversation applies the same permission mode as a fresh one.
+     */
+    private suspend fun syncThreadSettings(threadId: String) {
+        val mode = permissionMode()
+        client.call(
+            "thread/settings/update",
+            buildJsonObject {
+                put("threadId", threadId)
+                put("approvalPolicy", mode.approvalPolicy)
+                put("approvalsReviewer", mode.approvalsReviewer)
+                put("sandboxPolicy", sandboxPolicyJson(mode.sandbox, _state.value.cwd))
+            },
+            15000,
+        )
     }
 
     fun clearError() {
