@@ -286,6 +286,8 @@ fun WebuiApp(
                 onDeleteThread = onDeleteThread,
                 onRefresh = onOpenThreads,
                 onSettings = { settingsOpen = true },
+                onUsage = { summaryOpen = true },
+                onAction = { toastText = it },
             )
         }
     }

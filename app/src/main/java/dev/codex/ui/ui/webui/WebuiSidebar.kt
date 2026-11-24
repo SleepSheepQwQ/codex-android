@@ -71,6 +71,8 @@ fun WebuiSidebar(
     onDeleteThread: (String) -> Unit,
     onRefresh: () -> Unit,
     onSettings: () -> Unit = {},
+    onUsage: () -> Unit = {},
+    onAction: (String) -> Unit = {},
 ) {
     var searchOpen by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
@@ -332,10 +334,10 @@ fun WebuiSidebar(
                                 }
                             }
                             AccountSeparator()
-                            AccountRow(Svg.search, "个人资料") { }
-                            AccountRow(Svg.info, "用量") { }
+                            AccountRow(Svg.search, "个人资料") { accountOpen = false; onAction("本地会话没有账号资料") }
+                            AccountRow(Svg.info, "用量") { accountOpen = false; onUsage() }
                             AccountRow(Svg.wrench, "设置") { accountOpen = false; onSettings() }
-                            AccountRow(Svg.command, "键盘快捷键") { }
+                            AccountRow(Svg.command, "键盘快捷键") { accountOpen = false; onAction("触屏设备没有键盘快捷键") }
                             AccountSeparator()
                             // .account-menu-status{height:28px;gap:8px;padding:0 8px;font-size:10px}
                             Row(
@@ -352,7 +354,7 @@ fun WebuiSidebar(
                                 Text(if (connected) "已连接" else statusText, color = Tokens.TextAppTertiary, fontSize = 10.sp)
                             }
                             AccountSeparator()
-                            AccountRow(Svg.x, "退出登录") { }
+                            AccountRow(Svg.x, "退出登录") { accountOpen = false; onAction("本地连接没有登录态") }
                         }
                     }
 
@@ -365,9 +367,9 @@ fun WebuiSidebar(
                                 .background(Tokens.Panel)
                                 .padding(6.dp)
                         ) {
-                            AccountRow(Svg.wrench, "设置") { helpOpen = false }
-                            AccountRow(Svg.command, "键盘快捷键") { helpOpen = false }
-                            AccountRow(Svg.circleHelp, "帮助") { helpOpen = false }
+                            AccountRow(Svg.wrench, "设置") { helpOpen = false; onSettings() }
+                            AccountRow(Svg.command, "键盘快捷键") { helpOpen = false; onAction("触屏设备没有键盘快捷键") }
+                            AccountRow(Svg.circleHelp, "帮助") { helpOpen = false; onAction("帮助文档见 codex-webui 仓库") }
                         }
                     }
                 }
