@@ -118,11 +118,21 @@ fun WebuiApp(
     var toastText by remember { mutableStateOf<String?>(null) }
 
     // add：系统文件选择器（无需权限）；项目：OpenDocumentTree
+    // 目录浏览：读 App 可访问的文件系统（无存储权限时只列 App 私有目录）
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var folderPath by remember { mutableStateOf(context.filesDir?.absolutePath ?: "/") }
+    val folderEntries = remember(folderPath) {
+        runCatching {
+            java.io.File(folderPath).listFiles()
+                ?.filter { it.isDirectory }
+                ?.map { it.name }
+                ?.sorted()
+                ?: emptyList()
+        }.getOrDefault(emptyList())
+    }
+
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) toastText = "已选择：${uri.lastPathSegment ?: uri}"
-    }
-    val dirPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri != null) toastText = "已选择目录：${uri.lastPathSegment ?: uri}"
     }
     // 语音输入走系统识别界面（RecognizerIntent），不申请 RECORD_AUDIO
     val voicePicker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -189,7 +199,6 @@ fun WebuiApp(
             Box(Modifier.weight(1f)) {
                 WebuiConversation(
                     blocks = blocks,
-                    connected = connected,
                     onDecision = onDecision,
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -221,7 +230,7 @@ fun WebuiApp(
                     onPickPermission = onPickPermission,
                     usagePercent = usagePercent,
                     onAdd = { filePicker.launch("*/*") },
-                    onProject = { dirPicker.launch(null) },
+                    onProject = { folderOpen = true },
                     onMic = {
                         runCatching {
                             voicePicker.launch(
@@ -254,10 +263,11 @@ fun WebuiApp(
             )
             WebuiFolderDialog(
                 visible = folderOpen,
-                currentPath = threadPath.ifBlank { "/" },
-                entries = emptyList(),
-                onPick = { folderOpen = false },
+                currentPath = folderPath,
+                entries = folderEntries,
+                onPick = { picked -> toastText = "已选择目录：$picked"; folderOpen = false },
                 onClose = { folderOpen = false },
+                onNavigate = { folderPath = it },
             )
             WebuiToast(text = toastText)
             LaunchedEffect(toastText) {

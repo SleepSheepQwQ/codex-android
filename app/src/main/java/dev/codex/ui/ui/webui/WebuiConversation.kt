@@ -128,7 +128,6 @@ private fun groupStream(blocks: List<Block>): List<StreamRow> {
 @Composable
 fun WebuiConversation(
     blocks: List<Block>,
-    connected: Boolean,
     onDecision: (Int, String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
