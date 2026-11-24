@@ -59,7 +59,7 @@ private sealed interface StreamRow {
     data class Activity(val key: String, val items: List<Block.Tool>) : StreamRow
 }
 
-private fun buildRows(blocks: List<Block>): List<Row> {
+private fun buildRows(blocks: List<Block>): List<StreamRow> {
     val out = mutableListOf<StreamRow>()
     val run = mutableListOf<Block.Tool>()
     fun flush() {
