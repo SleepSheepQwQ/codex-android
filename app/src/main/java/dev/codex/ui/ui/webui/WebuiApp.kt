@@ -56,7 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.codex.ui.ModelInfo
-import dev.codex.ui.ui.Block
+import dev.codex.ui.Block
 import dev.codex.ui.ui.Tokens
 import dev.codex.ui.ui.canvas.ruleBottom
 import dev.codex.ui.ui.canvas.ruleTop
