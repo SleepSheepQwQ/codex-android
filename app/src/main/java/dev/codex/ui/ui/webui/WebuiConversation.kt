@@ -129,6 +129,7 @@ private fun groupStream(blocks: List<Block>): List<StreamRow> {
 fun WebuiConversation(
     blocks: List<Block>,
     connected: Boolean,
+    onDecision: (Int, String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     val turns = remember(blocks) { buildTurns(blocks) }
@@ -182,7 +183,7 @@ private fun TurnView(turn: TurnGroups) {
                         is Block.Agent -> Commentary(b)
                         is Block.Think -> ReasoningRow(b)
                         is Block.Tool -> ToolRow(b)
-                        is Block.Ask -> ApprovalCard(b)
+                        is Block.Ask -> ApprovalCard(b, onDecision)
                         is Block.User -> Unit
                     }
                     is StreamRow.Activity -> ActivityGroup(row)
@@ -585,7 +586,7 @@ private fun approvalView(block: Block.Ask): ApprovalView {
 
 /** .approval-card{border-radius:24px;background:var(--surface);border:0} */
 @Composable
-private fun ApprovalCard(block: Block.Ask) {
+private fun ApprovalCard(block: Block.Ask, onDecision: (Int, String) -> Unit) {
     val view = remember(block.key, block.params) { approvalView(block) }
 
     Column(
@@ -702,24 +703,25 @@ private fun ApprovalCard(block: Block.Ask) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            view.leading?.let { ApprovalButton(it, faint = true) }
+            view.leading?.let { ApprovalButton(it, faint = true) { onDecision(block.requestId, "accept") } }
             Spacer(Modifier.weight(1f))
-            view.scoped?.let { ApprovalButton(it) }
-            ApprovalButton(view.deny)
-            ApprovalButton(view.primary, primary = true)
+            view.scoped?.let { ApprovalButton(it) { onDecision(block.requestId, "acceptForSession") } }
+            ApprovalButton(view.deny) { onDecision(block.requestId, "decline") }
+            ApprovalButton(view.primary, primary = true) { onDecision(block.requestId, "accept") }
         }
     }
 }
 
 /** .approval-actions button{height:28px;padding:0 8px;border:1px solid var(--border-strong);radius 9999;12px/18px} */
 @Composable
-private fun ApprovalButton(label: String, primary: Boolean = false, faint: Boolean = false) {
+private fun ApprovalButton(label: String, primary: Boolean = false, faint: Boolean = false, onClick: () -> Unit) {
     Box(
         Modifier
             .height(28.dp)
             .clip(CircleShape)
             .background(if (primary) Tokens.SendButtonBg else Color.Transparent)
             .border(1.dp, if (primary) Tokens.SendButtonBg else Tokens.BorderStrong, CircleShape)
+            .clickable(onClick = onClick)
             .padding(horizontal = 8.dp),
         contentAlignment = Alignment.Center,
     ) {

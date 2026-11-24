@@ -101,6 +101,7 @@ fun WebuiApp(
     onPickEffort: (String) -> Unit,
     onPickPermission: (String) -> Unit,
     onOpenThreads: () -> Unit,
+    onDecision: (Int, String) -> Unit = { _, _ -> },
     permission: String = "ask",
     effort: String? = null,
     usagePercent: Float? = null,
@@ -189,6 +190,7 @@ fun WebuiApp(
                 WebuiConversation(
                     blocks = blocks,
                     connected = connected,
+                    onDecision = onDecision,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
