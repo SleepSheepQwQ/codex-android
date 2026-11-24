@@ -114,7 +114,7 @@ fun WebuiBottomPanel(
 private fun BottomAction(
     svg: String,
     label: String,
-    modifier: Modifier,
+    modifier = Modifier,
     onClick: () -> Unit,
 ) {
     Row(
@@ -126,6 +126,6 @@ private fun BottomAction(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         WebuiIcon(svg, Tokens.TextApp, 16.dp)
-        Text(label, color = Tokens.Text, fontSize: 13.sp)
+        Text(label, color = Tokens.Text, fontSize = 13.sp)
     }
 }

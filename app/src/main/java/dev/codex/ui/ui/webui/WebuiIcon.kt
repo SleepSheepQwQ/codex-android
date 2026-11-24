@@ -40,7 +40,7 @@ fun WebuiIcon(
     svg: String,
     tint: Color,
     sizeDp: Dp,
-    modifier: Modifier = Modifier,
+    modifier = Modifier = Modifier,
 ) {
     Canvas(modifier.size(sizeDp)) {
         val k = this.size.width / 24f

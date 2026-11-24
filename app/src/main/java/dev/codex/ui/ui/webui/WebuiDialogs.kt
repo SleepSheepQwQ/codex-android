@@ -300,7 +300,7 @@ private fun DialogIconButton(
 private fun FolderPathField(
     value: String,
     onValueChange: (String) -> Unit,
-    modifier: Modifier = Modifier,
+    modifier = Modifier = Modifier,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
@@ -405,7 +405,7 @@ private fun FlatButton(
  * ========================================================================================== */
 
 @Composable
-fun WebuiToast(text: String?, modifier: Modifier = Modifier) {
+fun WebuiToast(text: String?, modifier = Modifier = Modifier) {
     // 退出动画期间 text 已经是 null，用 lastText 兜住内容。
     var lastText by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(text) { if (text != null) lastText = text }
@@ -498,6 +498,7 @@ fun WebuiSettingsDialog(
                 }
                 SettingsContent(
                     modifier = Modifier.weight(1f).fillMaxHeight(),
+                    page = page,
                     showBack = !showNav,
                     modelLabel = modelLabel,
                     effortLabel = effortLabel,
