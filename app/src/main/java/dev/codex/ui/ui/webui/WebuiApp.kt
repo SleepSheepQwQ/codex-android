@@ -289,14 +289,6 @@ fun WebuiApp(
                 onClose = { folderOpen = false },
                 onNavigate = { folderPath = it },
             )
-            WebuiToast(text = toastText)
-            LaunchedEffect(toastText) {
-                if (toastText != null) {
-                    kotlinx.coroutines.delay(2200)
-                    toastText = null
-                }
-            }
-
             // .summary-panel（手机：fixed inset 46 0 0）
             WebuiSummaryPanel(
                 visible = summaryOpen,
@@ -321,6 +313,15 @@ fun WebuiApp(
                 onUsage = { summaryOpen = true },
                 onAction = { toastText = it },
             )
+
+            WebuiToast(text = toastText)
+            LaunchedEffect(toastText) {
+                if (toastText != null) {
+                    kotlinx.coroutines.delay(2200)
+                    toastText = null
+                }
+            }
+
         }
     }
 }
