@@ -3,6 +3,8 @@ package dev.codex.ui.ui.blocks
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,12 +32,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.codex.ui.Block
 import dev.codex.ui.ui.Tokens
 import kotlinx.serialization.json.JsonArray
@@ -91,15 +97,151 @@ fun UserBubble(block: Block.User) {
 /** 助手消息：左对齐无气泡，全文纯文本渲染。 */
 @Composable
 fun AgentText(block: Block.Agent) {
-    Text(
-        text = if (block.text.isEmpty() && block.streaming) "…" else block.text,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 2.dp),
-        color = Tokens.TextPrimary,
-        fontSize = Tokens.FontBody,
-        lineHeight = Tokens.FontBodyLine,
-    )
+    if (block.text.isEmpty()) {
+        if (block.streaming) {
+            Text("…", color = Tokens.TextTertiary, fontSize = Tokens.FontBody)
+        }
+        return
+    }
+    val nodes = remember(block.key, block.text) { parseMarkdown(block.text) }
+    Column(
+        Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        nodes.forEach { node ->
+            when (node) {
+                is MdNode.Prose -> if (node.text.isNotBlank()) {
+                    Text(
+                        text = prose(node.text),
+                        color = Tokens.TextPrimary,
+                        fontSize = 15.sp,
+                        lineHeight = 21.sp,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                is MdNode.Code -> CodeBlock(node.body)
+            }
+        }
+        if (block.streaming) {
+            Text("▍", color = Tokens.TextTertiary, fontSize = 12.sp)
+        }
+    }
+}
+
+/** markdown 的最小可用分块：围栏代码单独成块，其余走行内样式。 */
+private sealed interface MdNode {
+    data class Prose(val text: String) : MdNode
+    data class Code(val body: String) : MdNode
+}
+
+private val headingRe = Regex("^(#{1,3})\\s+")
+
+private fun parseMarkdown(raw: String): List<MdNode> {
+    val out = mutableListOf<MdNode>()
+    val sb = StringBuilder()
+    var i = 0
+    while (i < raw.length) {
+        if (raw.startsWith("```", i)) {
+            if (sb.isNotEmpty()) {
+                out += MdNode.Prose(sb.toString())
+                sb.clear()
+            }
+            val lineEnd = raw.indexOf('\n', i + 3)
+            val bodyStart = if (lineEnd > 0) lineEnd + 1 else i + 3
+            val close = raw.indexOf("```", bodyStart)
+            if (close < 0) {
+                // 流式过程中代码块尚未闭合：其余内容都按代码显示
+                out += MdNode.Code(raw.substring(bodyStart))
+                return out
+            }
+            out += MdNode.Code(raw.substring(bodyStart, close).trimEnd('\n'))
+            i = close + 3
+            while (i < raw.length && raw[i] == '\n') i++
+            continue
+        }
+        sb.append(raw[i])
+        i++
+    }
+    if (sb.isNotEmpty()) out += MdNode.Prose(sb.toString())
+    return out
+}
+
+private fun prose(raw: String): AnnotatedString = buildAnnotatedString {
+    val lines = raw.split('\n')
+    lines.forEachIndexed { index, line ->
+        if (index > 0) append('\n')
+        val heading = headingRe.find(line)
+        if (heading != null) {
+            val level = heading.groupValues[1].length
+            pushStyle(
+                SpanStyle(
+                    fontWeight = FontWeight.Bold,
+                    fontSize = if (level == 1) 20.sp else 18.sp,
+                )
+            )
+            appendInline(line.substring(heading.value.length))
+            pop()
+        } else {
+            appendInline(line)
+        }
+    }
+}
+
+private fun AnnotatedString.Builder.appendInline(line: String) {
+    var i = 0
+    while (i < line.length) {
+        val c = line[i]
+        if (c == '`') {
+            val end = line.indexOf('`', i + 1)
+            if (end > i) {
+                pushStyle(
+                    SpanStyle(
+                        fontFamily = FontFamily.Monospace,
+                        background = Tokens.SurfaceHigh,
+                        color = Tokens.Accent,
+                        fontSize = 14.sp,
+                    )
+                )
+                append(line.substring(i + 1, end))
+                pop()
+                i = end + 1
+                continue
+            }
+        }
+        if (c == '*' && i + 1 < line.length && line[i + 1] == '*') {
+            val end = line.indexOf("**", i + 2)
+            if (end > i) {
+                pushStyle(SpanStyle(fontWeight = FontWeight.SemiBold))
+                append(line.substring(i + 2, end))
+                pop()
+                i = end + 2
+                continue
+            }
+        }
+        append(c)
+        i++
+    }
+}
+
+@Composable
+private fun CodeBlock(body: String) {
+    Surface(
+        color = Tokens.Bg,
+        shape = RoundedCornerShape(Tokens.RadiusCard),
+        border = BorderStroke(1.dp, Tokens.Hairline),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(
+            text = body.ifBlank { " " },
+            fontFamily = FontFamily.Monospace,
+            fontSize = 13.sp,
+            lineHeight = 19.sp,
+            color = Tokens.TextSecondary,
+            modifier = Modifier
+                .horizontalScroll(rememberScrollState())
+                .padding(Tokens.CardPaddingV),
+        )
+    }
 }
 
 /** 思考卡片：等宽标题栏点击展开，正文最多 40 行。 */
