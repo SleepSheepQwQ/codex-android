@@ -379,8 +379,8 @@ private fun CommandShell(command: String, output: String, failed: Boolean) {
     Column(
         Modifier
             .fillMaxWidth()
-            // .activity-output.command-shell-wrap{margin:4px 0 6px 22px}
-            .padding(start = 22.dp, top = 4.dp, bottom = 6.dp)
+            // .activity-output{margin:4px 0 6px 24px}
+            .padding(start = 24.dp, top = 4.dp, bottom = 6.dp)
             .clip(RoundedCornerShape(8.dp))
             .background(ShellBg)
             .border(1.dp, ShellBorder, RoundedCornerShape(8.dp)),

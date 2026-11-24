@@ -110,9 +110,9 @@ fun WebuiComposer(
 
     val screenWidth = LocalConfiguration.current.screenWidthDp.dp
     val screenHeight = LocalConfiguration.current.screenHeightDp.dp
-    // .permission-menu width:296 / .model-menu width:310，小屏时按窗口收窄
-    val permissionMenuWidth = minOf(296.dp, screenWidth - 16.dp)
-    val modelMenuWidth = minOf(310.dp, screenWidth - 16.dp)
+    // 最终值：.permission-menu{width:auto} / .model-menu{width:224px}；小屏时按窗口收窄
+    val permissionMenuWidth = minOf(224.dp, screenWidth - 16.dp)
+    val modelMenuWidth = minOf(224.dp, screenWidth - 16.dp)
     // base: max-height:min(420px,70vh)；手机断点：max-height:55vh
     val menuMaxHeight = minOf(420.dp, screenHeight * 0.55f)
 
