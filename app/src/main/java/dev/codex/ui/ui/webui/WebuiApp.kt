@@ -195,7 +195,7 @@ fun WebuiApp(
             Box(Modifier.weight(1f)) {
                 WebuiConversation(
                     blocks = blocks,
-                    onDecision = onDecision,
+                    onDecision = { id, d -> toastText = "审批回应：$d"; onDecision(id, d) },
                     modifier = Modifier.fillMaxSize(),
                 )
             }

@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
@@ -100,7 +101,16 @@ sealed interface Block {
         val streaming: Boolean = false,
         val commentary: Boolean = false,
     ) : Block
-    data class Think(override val key: String, val text: String, val streaming: Boolean = false) : Block
+    data class Think(
+        override val key: String,
+        val summary: List<String> = emptyList(),
+        val content: List<String> = emptyList(),
+        val streaming: Boolean = false,
+    ) : Block {
+        val text: String
+            get() = summary.filter { it.isNotBlank() }.joinToString("\n")
+                .ifBlank { content.filter { it.isNotBlank() }.joinToString("\n") }
+    }
     data class Tool(
         override val key: String,
         val title: String,
@@ -314,7 +324,18 @@ class ChatViewModel : ViewModel() {
             "item/reasoning/textDelta" -> {
                 val id = params.str("itemId") ?: return
                 val delta = params.str("delta") ?: return
-                queueDelta(id, delta)
+                queueReasoningDelta(id, ReasoningField.Content, params.int("contentIndex") ?: 0, delta)
+            }
+
+            "item/reasoning/summaryPartAdded" -> {
+                val id = params.str("itemId") ?: return
+                ensureReasoningItem(id)
+            }
+
+            "item/reasoning/summaryTextDelta" -> {
+                val id = params.str("itemId") ?: return
+                val delta = params.str("delta") ?: return
+                queueReasoningDelta(id, ReasoningField.Summary, params.int("summaryIndex") ?: 0, delta)
             }
         }
     }
@@ -323,10 +344,35 @@ class ChatViewModel : ViewModel() {
     // codex 每生成一个 token 就发一条 delta。逐条写进 StateFlow 会让 LazyColumn
     // 每 token 重组一次（手机上肉眼可见地掉帧），所以这里按 60ms 合并成一批。
     private val deltaBuffer = LinkedHashMap<String, StringBuilder>()
+    private enum class ReasoningField { Summary, Content }
+    private data class ReasoningDeltaKey(
+        val itemId: String,
+        val field: ReasoningField,
+        val index: Int,
+    )
+    private val reasoningDeltaBuffer = LinkedHashMap<ReasoningDeltaKey, StringBuilder>()
     private var deltaFlushJob: kotlinx.coroutines.Job? = null
 
     private fun queueDelta(itemId: String, delta: String) {
         deltaBuffer.getOrPut(itemId) { StringBuilder() }.append(delta)
+        scheduleDeltaFlush()
+    }
+
+    private fun queueReasoningDelta(itemId: String, field: ReasoningField, index: Int, delta: String) {
+        ensureReasoningItem(itemId)
+        reasoningDeltaBuffer.getOrPut(ReasoningDeltaKey(itemId, field, index)) { StringBuilder() }.append(delta)
+        scheduleDeltaFlush()
+    }
+
+    private fun ensureReasoningItem(itemId: String) {
+        if (_state.value.blocks.none { it.key == itemId }) {
+            update {
+                it.copy(blocks = it.blocks + Block.Think(key = itemId, streaming = true))
+            }
+        }
+    }
+
+    private fun scheduleDeltaFlush() {
         if (deltaFlushJob == null) {
             deltaFlushJob = viewModelScope.launch {
                 kotlinx.coroutines.delay(60)
@@ -337,22 +383,35 @@ class ChatViewModel : ViewModel() {
     }
 
     private fun flushDeltas() {
-        if (deltaBuffer.isEmpty()) return
+        if (deltaBuffer.isEmpty() && reasoningDeltaBuffer.isEmpty()) return
         val snapshot = deltaBuffer.mapValues { it.value.toString() }
+        val reasoningSnapshot = reasoningDeltaBuffer.entries.groupBy(
+            keySelector = { it.key.itemId },
+            valueTransform = { it.key to it.value.toString() },
+        )
         deltaBuffer.clear()
+        reasoningDeltaBuffer.clear()
 
         val blocks = _state.value.blocks
         val next = blocks.toMutableList()
         var changed = false
         for (i in next.indices) {
-            val add = snapshot[next[i].key] ?: continue
             when (val b = next[i]) {
                 is Block.Agent -> {
+                    val add = snapshot[b.key] ?: continue
                     next[i] = b.copy(text = b.text + add, streaming = true)
                     changed = true
                 }
                 is Block.Think -> {
-                    next[i] = b.copy(text = b.text + add, streaming = true)
+                    val updates = reasoningSnapshot[b.key] ?: continue
+                    val summary = b.summary.toMutableList()
+                    val content = b.content.toMutableList()
+                    for ((key, add) in updates) {
+                        val target = if (key.field == ReasoningField.Summary) summary else content
+                        while (target.size <= key.index) target += ""
+                        target[key.index] = target[key.index] + add
+                    }
+                    next[i] = b.copy(summary = summary, content = content, streaming = true)
                     changed = true
                 }
                 else -> {}
@@ -374,7 +433,12 @@ class ChatViewModel : ViewModel() {
         val id = item.str("id") ?: return
         // 完成帧携带完整文本，会覆盖已累积的内容；此时必须丢弃尚未 flush 的 delta，
         // 否则同一段尾巴会被追加第二次（截图上"…TASK-2.7.8.md 吗？"出现两遍）。
-        if (completed) deltaBuffer.remove(id)
+        if (completed) {
+            deltaBuffer.remove(id)
+            reasoningDeltaBuffer.keys
+                .filter { it.itemId == id }
+                .forEach { reasoningDeltaBuffer.remove(it) }
+        }
         val type = item.str("type") ?: return
         val existing = _state.value.blocks.firstOrNull { it.key == id }
 
@@ -396,20 +460,28 @@ class ChatViewModel : ViewModel() {
             }
 
             "reasoning" -> {
-                // 历史重放走的是 item/completed，content 里已有全文，必须在这里读出来；
-                // 否则会建出一个 0 字的思考块（截图上的"已思考 · 0 字"）。
-                val merged = (item["content"] as? JsonArray)
-                    ?.joinToString("\n") { element ->
-                        if (element is JsonPrimitive) element.content else ""
-                    }
-                    .orEmpty()
+                val summary = reasoningParts(item["summary"])
+                val content = reasoningParts(item["content"])
                 if (existing is Block.Think) {
-                    if (completed && merged.isNotBlank()) {
-                        mutate(id) { (it as Block.Think).copy(text = merged, streaming = false) }
+                    if (completed || summary.isNotEmpty() || content.isNotEmpty()) {
+                        mutate(id) {
+                            (it as Block.Think).copy(
+                                summary = summary.ifEmpty { it.summary },
+                                content = content.ifEmpty { it.content },
+                                streaming = !completed,
+                            )
+                        }
                     }
                 } else if (existing == null) {
                     update {
-                        it.copy(blocks = it.blocks + Block.Think(id, merged, streaming = !completed))
+                        it.copy(
+                            blocks = it.blocks + Block.Think(
+                                key = id,
+                                summary = summary,
+                                content = content,
+                                streaming = !completed,
+                            )
+                        )
                     }
                 }
             }
@@ -482,6 +554,19 @@ class ChatViewModel : ViewModel() {
                 }
             }
         }
+    }
+
+    private fun reasoningParts(element: JsonElement?): List<String> = when (element) {
+        is JsonArray -> element.map(::reasoningPartText)
+        is JsonObject -> listOf(reasoningPartText(element))
+        is JsonPrimitive -> listOf(element.content)
+        else -> emptyList()
+    }
+
+    private fun reasoningPartText(element: JsonElement): String = when (element) {
+        is JsonPrimitive -> element.content
+        is JsonObject -> element.str("text") ?: element.str("content") ?: element.str("value") ?: ""
+        else -> ""
     }
 
     /** 子任务按 threadId 去重更新（webui 的 state.sideTasks 语义）。 */
@@ -776,8 +861,64 @@ class ChatViewModel : ViewModel() {
     }
 
     fun respond(requestId: Int, decision: String) {
-        client.respond(requestId, buildJsonObject { put("decision", decision) })
+        val ask = _state.value.blocks.firstOrNull {
+            it is Block.Ask && it.requestId == requestId
+        } as? Block.Ask
+        val result = if (ask == null) {
+            buildJsonObject { put("decision", decision) }
+        } else {
+            approvalResult(ask, decision)
+        }
+        client.respond(requestId, result)
         markAskDone(requestId)
+    }
+
+    private fun approvalResult(ask: Block.Ask, decision: String): JsonObject {
+        val params = ask.params
+        if (ask.method.endsWith("permissions/requestApproval")) {
+            val permissions = if (decision == "decline") {
+                JsonObject(emptyMap())
+            } else {
+                params.obj("permissions") ?: JsonObject(emptyMap())
+            }
+            return buildJsonObject {
+                put("permissions", permissions)
+                put("scope", if (decision == "acceptForSession") "session" else "turn")
+                put("strictAutoReview", false)
+            }
+        }
+
+        if (decision == "acceptWithExecpolicyAmendment") {
+            val amendment = params["proposedExecpolicyAmendment"] as? JsonArray
+            if (amendment != null) {
+                return buildJsonObject {
+                    put("decision", buildJsonObject {
+                        put("acceptWithExecpolicyAmendment", buildJsonObject {
+                            put("execpolicy_amendment", amendment)
+                        })
+                    })
+                }
+            }
+        }
+
+        if (decision == "applyNetworkPolicyAmendment") {
+            val amendments = params["proposedNetworkPolicyAmendments"] as? JsonArray
+            val amendment = amendments
+                ?.mapNotNull { it as? JsonObject }
+                ?.firstOrNull { it.str("action") == "allow" }
+                ?: amendments?.firstOrNull() as? JsonObject
+            if (amendment != null) {
+                return buildJsonObject {
+                    put("decision", buildJsonObject {
+                        put("applyNetworkPolicyAmendment", buildJsonObject {
+                            put("network_policy_amendment", amendment)
+                        })
+                    })
+                }
+            }
+        }
+
+        return buildJsonObject { put("decision", decision) }
     }
 
     fun answer(requestId: Int, answers: Map<String, String>) {

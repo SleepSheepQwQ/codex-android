@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.intOrNull
@@ -31,10 +32,16 @@ sealed class CodexEvent {
 }
 
 fun JsonObject.str(key: String): String? =
-    runCatching { this[key]?.jsonPrimitive?.content }.getOrNull()
+    runCatching {
+        val el = this[key]
+        if (el == null || el is JsonNull) null else el.jsonPrimitive.content
+    }.getOrNull()
 
 fun JsonObject.int(key: String): Int? =
-    runCatching { this[key]?.jsonPrimitive?.intOrNull }.getOrNull()
+    runCatching {
+        val el = this[key]
+        if (el == null || el is JsonNull) null else el.jsonPrimitive.intOrNull
+    }.getOrNull()
 
 fun JsonObject.obj(key: String): JsonObject? =
     runCatching { this[key]?.jsonObject }.getOrNull()

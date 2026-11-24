@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -260,18 +261,85 @@ private fun activityIcon(title: String): String = when (title) {
     else -> Svg.wrench
 }
 
-/** .activity-item{grid-template-columns:16px minmax(0,1fr);min-height:20px;column-gap:4px;padding:0} */
+/**
+ * 推理是独立可展开卡片，而不是普通活动行：
+ * 生成期间也能展开，正文随 delta 流式更新，完成后保留展开状态。
+ */
 @Composable
 private fun ReasoningRow(block: Block.Think) {
-    ActivityLine(
-        dot = "•",
-        tint = if (block.streaming) Tokens.Muted else Tokens.Success,
-        icon = null,
-        name = if (block.streaming) "思考中" else "已思考",
-        detail = "",
-        result = if (block.streaming) "" else "✓",
-        failed = false,
-    )
+    var open by remember(block.key) { mutableStateOf(block.streaming) }
+    val text = block.text
+
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(9.dp))
+            .background(Tokens.Fog)
+            .border(1.dp, Tokens.BorderStrong, RoundedCornerShape(9.dp)),
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable { open = !open }
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(7.dp), contentAlignment = Alignment.Center) {
+                Text(
+                    "●",
+                    color = if (block.streaming) Tokens.Success else Tokens.Muted,
+                    fontSize = 7.sp,
+                    lineHeight = 7.sp,
+                )
+            }
+            Spacer(Modifier.width(7.dp))
+            Text(
+                if (block.streaming) "思考中" else "思考过程",
+                color = if (block.streaming) Tokens.Text else Tokens.TextSecondary,
+                fontSize = 11.sp,
+                lineHeight = 18.sp,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Medium,
+            )
+            if (text.isNotBlank()) {
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "${text.length} 字",
+                    color = Tokens.Faint,
+                    fontSize = 9.5.sp,
+                    lineHeight = 18.sp,
+                    fontFamily = FontFamily.Monospace,
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            WebuiIcon(
+                if (open) Svg.chevronDown else Svg.chevronRight,
+                Tokens.Faint,
+                13.dp,
+            )
+        }
+
+        if (open) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 220.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 10.dp, end = 10.dp, bottom = 10.dp),
+            ) {
+                if (text.isBlank()) {
+                    Text(
+                        "正在生成推理…",
+                        color = Tokens.Faint,
+                        fontSize = 12.sp,
+                        lineHeight = 19.sp,
+                    )
+                } else {
+                    MarkdownBody(text)
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -534,9 +602,13 @@ private data class ApprovalView(
     val command: String? = null,
     val permissions: List<Pair<String, String>> = emptyList(),
     val primary: String = "允许一次",
+    val primaryDecision: String = "accept",
     val deny: String = "拒绝",
+    val denyDecision: String = "decline",
     val scoped: String? = null,
+    val scopedDecision: String = "acceptForSession",
     val leading: String? = null,
+    val leadingDecision: String = "applyNetworkPolicyAmendment",
 )
 
 private fun approvalView(block: Block.Ask): ApprovalView {
@@ -555,6 +627,7 @@ private fun approvalView(block: Block.Ask): ApprovalView {
                 subtitle = p.str("grantRoot")?.takeIf { it.isNotBlank() } ?: tool,
                 reason = reason,
                 scoped = if (p.hasDecision("acceptForSession")) "允许所有编辑" else null,
+                scopedDecision = "acceptForSession",
             )
         }
 
@@ -565,6 +638,7 @@ private fun approvalView(block: Block.Ask): ApprovalView {
             subtitle = reason ?: tool,
             permissions = permissionRows(p.obj("permissions")),
             scoped = "允许本次会话",
+            scopedDecision = "acceptForSession",
         )
 
         else -> {
@@ -576,8 +650,18 @@ private fun approvalView(block: Block.Ask): ApprovalView {
                 subtitle = if (host != null) "$host 不在当前网络白名单中" else (p.str("cwd")?.takeIf { it.isNotBlank() } ?: tool),
                 reason = reason,
                 command = commandText(p) ?: tool,
-                scoped = if (p.hasDecision("acceptForSession")) "允许本次会话" else null,
+                scoped = when {
+                    p["proposedExecpolicyAmendment"] is JsonArray -> "允许类似命令"
+                    p.hasDecision("acceptForSession") -> "允许本次会话"
+                    else -> null
+                },
+                scopedDecision = if (p["proposedExecpolicyAmendment"] is JsonArray) {
+                    "acceptWithExecpolicyAmendment"
+                } else {
+                    "acceptForSession"
+                },
                 leading = if (host != null && p["proposedNetworkPolicyAmendments"] is JsonArray) "始终允许 $host" else null,
+                leadingDecision = "applyNetworkPolicyAmendment",
             )
         }
     }
@@ -586,6 +670,7 @@ private fun approvalView(block: Block.Ask): ApprovalView {
 /** .approval-card{border-radius:24px;background:var(--surface);border:0} */
 @Composable
 private fun ApprovalCard(block: Block.Ask, onDecision: (Int, String) -> Unit) {
+    if (block.done) return
     var menuOpen by remember(block.key) { mutableStateOf(false) }
     val view = remember(block.key, block.params) { approvalView(block) }
 
@@ -703,11 +788,17 @@ private fun ApprovalCard(block: Block.Ask, onDecision: (Int, String) -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            view.leading?.let { ApprovalButton(it, faint = true) { onDecision(block.requestId, "accept") } }
+            view.leading?.let {
+                ApprovalButton(it, faint = true) {
+                    onDecision(block.requestId, view.leadingDecision)
+                }
+            }
             Spacer(Modifier.weight(1f))
             // .approval-split{display:flex}：主按钮 + .approval-menu-toggle（28px，左侧 1px 分隔）
             Row(Modifier.clip(CircleShape)) {
-                ApprovalButton(view.primary, primary = true) { onDecision(block.requestId, "accept") }
+                ApprovalButton(view.primary, primary = true) {
+                    onDecision(block.requestId, view.primaryDecision)
+                }
                 if (view.scoped != null) {
                     Box(
                         Modifier
@@ -721,7 +812,9 @@ private fun ApprovalCard(block: Block.Ask, onDecision: (Int, String) -> Unit) {
                     }
                 }
             }
-            ApprovalButton(view.deny) { onDecision(block.requestId, "decline") }
+            ApprovalButton(view.deny) {
+                onDecision(block.requestId, view.denyDecision)
+            }
         }
 
         // .approval-menu{right:0;bottom:38px;min-width:190px;padding:5px;radius:10px;bg:#292929}
@@ -746,7 +839,7 @@ private fun ApprovalCard(block: Block.Ask, onDecision: (Int, String) -> Unit) {
                             modifier = Modifier
                                 .clickable {
                                     menuOpen = false
-                                    onDecision(block.requestId, "acceptForSession")
+                                    onDecision(block.requestId, view.scopedDecision)
                                 }
                                 .padding(horizontal = 10.dp, vertical = 8.dp),
                         )
