@@ -41,6 +41,7 @@ import dev.codex.ui.ui.canvas.ruleTop
 fun WebuiBottomPanel(
     height: Dp,
     onClose: () -> Unit,
+    onOpenFiles: () -> Unit = {},
     onAction: (String) -> Unit,
 ) {
     Column(
@@ -87,7 +88,7 @@ fun WebuiBottomPanel(
         ) {
             BottomAction(Svg.terminal, "终端", Modifier.weight(1f)) { onAction("终端需要 Termux 侧 PTY 支持") }
             BottomAction(Svg.search, "浏览器", Modifier.weight(1f)) { onAction("内置浏览器需要 WebView") }
-            BottomAction(Svg.folderOpen, "文件", Modifier.weight(1f)) { onAction("文件面板需要 workspace 数据源") }
+            BottomAction(Svg.folderOpen, "文件", Modifier.weight(1f), onOpenFiles)
         }
 
         // .terminal-host{min-height:0;flex:1;padding:8px 10px;font:12px/1.35 mono}

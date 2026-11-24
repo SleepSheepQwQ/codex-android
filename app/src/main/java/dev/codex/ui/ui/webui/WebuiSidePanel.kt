@@ -53,6 +53,7 @@ fun WebuiSidePanel(
     sideTasks: List<SideTask> = emptyList(),
     onClose: () -> Unit,
     onOpenSideTask: (String) -> Unit = {},
+    onOpenFiles: () -> Unit = {},
     onAction: (String) -> Unit,
 ) {
     if (!visible) return
@@ -79,7 +80,9 @@ fun WebuiSidePanel(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 SidePanelTab("新标签页", active = tab == "launcher") { tab = "launcher" }
-                SidePanelTab("审查", count = changeCount, active = tab == "review") { tab = "review" }
+                if (changeCount > 0) {
+                    SidePanelTab("审查", count = changeCount, active = tab == "review") { tab = "review" }
+                }
                 if (sideTasks.isNotEmpty()) {
                     SidePanelTab(
                         "侧任务",
@@ -92,7 +95,7 @@ fun WebuiSidePanel(
             Row(horizontalArrangement = Arrangement.spacedBy(1.dp)) {
                 Box(
                     Modifier.size(28.dp).clip(RoundedCornerShape(8.dp))
-                        .clickable { onAction("新建标签需要后端支持") },
+                        .clickable { tab = "launcher" },
                     contentAlignment = Alignment.Center,
                 ) { WebuiIcon(Svg.plus, Tokens.Muted, 14.dp) }
                 Box(
@@ -106,6 +109,7 @@ fun WebuiSidePanel(
             "launcher" -> Launcher(
                 sideTaskCount = sideTasks.size,
                 onShowSideTasks = { tab = "side-tasks" },
+                onOpenFiles = onOpenFiles,
                 onAction = onAction,
             )
             "side-tasks" -> SideTaskList(sideTasks, onOpenSideTask)
@@ -145,6 +149,7 @@ private fun SidePanelTab(label: String, count: Int = 0, active: Boolean, onClick
 private fun Launcher(
     sideTaskCount: Int,
     onShowSideTasks: () -> Unit,
+    onOpenFiles: () -> Unit,
     onAction: (String) -> Unit,
 ) {
     Column(Modifier.fillMaxSize().padding(8.dp)) {
@@ -154,7 +159,7 @@ private fun Launcher(
         ) {
             LauncherAction(Svg.terminal, "终端") { onAction("终端需要 Termux 侧 PTY 支持") }
             LauncherAction(Svg.search, "浏览器") { onAction("内置浏览器需要 WebView") }
-            LauncherAction(Svg.fileDiff, "文件与变更") { onAction("审阅需要 diff 数据源") }
+            LauncherAction(Svg.folderOpen, "文件与变更", onOpenFiles)
             if (sideTaskCount > 0) {
                 LauncherAction(Svg.messageSquare, "侧任务 ($sideTaskCount)", onShowSideTasks)
             }

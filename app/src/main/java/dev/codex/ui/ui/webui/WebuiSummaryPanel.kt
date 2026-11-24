@@ -52,6 +52,7 @@ fun WebuiSummaryPanel(
     effortLabel: String,
     permissionLabel: String,
     usageText: String?,
+    sideTaskCount: Int = 0,
     onClose: () -> Unit,
 ) {
     if (!visible) return
@@ -106,6 +107,14 @@ fun WebuiSummaryPanel(
                 SummaryRow(Svg.wrench, "思考强度：$effortLabel")
                 SummaryRow(Svg.shield, "审批：$permissionLabel")
                 SummaryRow(Svg.terminal, usageText ?: "暂无用量")
+            }
+            SummarySection("侧任务") {
+                Text(
+                    if (sideTaskCount > 0) "$sideTaskCount 个侧任务" else "没有侧任务",
+                    color = Tokens.TextApp,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                )
             }
             SummarySection("计划任务") {
                 Text(

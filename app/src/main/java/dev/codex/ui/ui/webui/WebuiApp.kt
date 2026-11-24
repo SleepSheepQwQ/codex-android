@@ -218,6 +218,7 @@ fun WebuiApp(
                 WebuiBottomPanel(
                     height = minOf(screenH * 0.34f, 300.dp),
                     onClose = { bottomPanelOpen = false },
+                    onOpenFiles = { folderOpen = true },
                     onAction = { toastText = it },
                 )
             }
@@ -278,6 +279,7 @@ fun WebuiApp(
                 effortLabel = effortLabel,
                 permissionLabel = permissionLabel,
                 usageText = usageText,
+                sideTaskCount = sideTasks.size,
                 onClose = { summaryOpen = false },
             )
             WebuiSidePanel(
@@ -289,6 +291,7 @@ fun WebuiApp(
                     sidePanelOpen = false
                     onSelectThread(id)
                 },
+                onOpenFiles = { folderOpen = true },
                 onAction = { toastText = it },
             )
         }
