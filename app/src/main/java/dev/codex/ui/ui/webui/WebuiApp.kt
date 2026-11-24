@@ -142,12 +142,12 @@ fun WebuiApp(
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    TopAction(Icons.AutoMirrored.Filled.List, "Toggle sidebar") {
+                    TopAction(Svg.panelLeft, "Toggle sidebar") {
                         sidebarOpen = !sidebarOpen
                     }
-                    TopAction(Icons.Filled.MoreVert, "Toggle terminal panel") { }
-                    TopAction(Icons.Filled.Info, "Toggle summary") { }
-                    TopAction(Icons.Filled.Close, "Toggle side panel") { }
+                    TopAction(Svg.panelBottom, "Toggle terminal panel") { }
+                    TopAction(Svg.info, "Toggle summary") { }
+                    TopAction(Svg.panelRight, "Toggle side panel") { }
                 }
             }
 
@@ -205,10 +205,11 @@ fun WebuiApp(
 
 @Composable
 private fun TopAction(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    svg: String,
     desc: String,
     onClick: () -> Unit,
 ) {
+    // .icon-button{width:32px;height:32px;border-radius:8px} + .icon-slot>svg{16px}
     Box(
         Modifier
             .size(32.dp)
@@ -216,7 +217,7 @@ private fun TopAction(
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = desc, tint = Tokens.Muted, modifier = Modifier.size(16.dp))
+        WebuiIcon(svg, Tokens.Muted, 16.dp)
     }
 }
 
@@ -257,15 +258,10 @@ private fun SidebarDrawer(
             ) {
                 Text("Codex", color = Tokens.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.width(4.dp))
-                Icon(
-                    Icons.Filled.KeyboardArrowDown,
-                    contentDescription = null,
-                    tint = Tokens.Faint,
-                    modifier = Modifier.size(14.dp),
-                )
+                WebuiIcon(Svg.chevronDown, Tokens.Faint, 14.dp)
             }
             // .sidebar-row.new-task { height:30; gap:8; padding:0 8; radius:10 }
-            SidebarRow(icon = { Icon(Icons.Filled.Add, null, tint = Tokens.Text, modifier = Modifier.size(16.dp)) },
+            SidebarRow(icon = { WebuiIcon(Svg.plus, Tokens.Text, 16.dp) },
                 label = "新对话",
                 onClick = onNewTask)
         }
@@ -273,7 +269,7 @@ private fun SidebarDrawer(
         // .sidebar-scroll
         Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
             SidebarRow(
-                icon = { Icon(Icons.AutoMirrored.Filled.List, null, tint = Tokens.Muted, modifier = Modifier.size(16.dp)) },
+                icon = { WebuiIcon(Svg.folderOpen, Tokens.Muted, 16.dp) },
                 label = "项目",
                 onClick = onOpenThreads,
             )
@@ -386,15 +382,15 @@ private fun ComposerCard(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             // .composer-circle-button (add)
-            CircleButton(Icons.Filled.Add, "Attach files and folders") { }
+            CircleButton(Svg.plus, "Attach files and folders") { }
 
             // .composer-text-button (project)
-            TextChip(icon = Icons.AutoMirrored.Filled.List, label = "codex-webui") { }
+            TextChip(icon = Svg.folderOpen, label = "codex-webui") { }
 
             // .composer-text-button.approval-control (permission)
             Box {
                 TextChip(
-                    icon = Icons.Filled.Info,
+                    icon = Svg.shield,
                     label = permissionLabel,
                     onClick = onTogglePermission,
                 )
@@ -443,18 +439,13 @@ private fun ComposerCard(
                 Spacer(Modifier.width(4.dp))
                 Text(effortLabel, color = Tokens.Faint, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
                 Spacer(Modifier.width(4.dp))
-                Icon(
-                    Icons.Filled.KeyboardArrowDown,
-                    contentDescription = null,
-                    tint = Tokens.Faint,
-                    modifier = Modifier.size(14.dp),
-                )
+                WebuiIcon(Svg.chevronDown, Tokens.Faint, 14.dp)
             }
 
             Spacer(Modifier.weight(1f))
 
             // .composer-right: mic + send
-            CircleButton(Icons.Filled.Mic, "Start dictation") { }
+            CircleButton(Svg.mic, "Start dictation") { }
             // .send-button { 32x32; radius:9; background:#ececec; color:#171717 }
             Box(
                 Modifier
@@ -464,11 +455,10 @@ private fun ComposerCard(
                     .clickable(onClick = onSend),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    Icons.Filled.ArrowUpward,
-                    contentDescription = if (busy) "Stop" else "Send message",
-                    tint = Color(0xFF171717),
-                    modifier = Modifier.size(16.dp),
+                WebuiIcon(
+                    if (busy) Svg.square else Svg.arrowUp,
+                    Color(0xFF171717),
+                    16.dp,
                 )
             }
         }
@@ -477,7 +467,7 @@ private fun ComposerCard(
 
 @Composable
 private fun CircleButton(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    svg: String,
     desc: String,
     onClick: () -> Unit,
 ) {
@@ -489,13 +479,13 @@ private fun CircleButton(
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = desc, tint = Tokens.Muted, modifier = Modifier.size(16.dp))
+        WebuiIcon(svg, Tokens.Muted, 16.dp)
     }
 }
 
 @Composable
 private fun TextChip(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: String,
     label: String,
     onClick: () -> Unit,
 ) {
@@ -509,7 +499,7 @@ private fun TextChip(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        Icon(icon, contentDescription = null, tint = Tokens.Muted, modifier = Modifier.size(14.dp))
+        WebuiIcon(icon, Tokens.Muted, 14.dp)
         Text(
             label,
             color = Tokens.Muted,
@@ -518,11 +508,6 @@ private fun TextChip(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.widthIn(max = 96.dp),
         )
-        Icon(
-            Icons.Filled.KeyboardArrowDown,
-            contentDescription = null,
-            tint = Tokens.Faint,
-            modifier = Modifier.size(12.dp),
-        )
+        WebuiIcon(Svg.chevronDown, Tokens.Faint, 12.dp)
     }
 }
