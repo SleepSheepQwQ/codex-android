@@ -98,6 +98,7 @@ fun WebuiComposer(
     onPickModel: (ModelInfo) -> Unit,
     onPickEffort: (String) -> Unit,
     onPickPermission: (String) -> Unit,
+    usagePercent: Float? = null,
     modifier: Modifier = Modifier,
 ) {
     // 一次只开一个菜单（web 上 permission/model 也互斥）
@@ -252,7 +253,7 @@ fun WebuiComposer(
                     horizontalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
                     // .context-usage（12x12 圆环；无百分比 → [hidden]）
-                    ContextUsage(percent = 0f)
+                    if (usagePercent != null) ContextUsage(percent = usagePercent)
 
                     // .composer-circle-button.dictation-control { border:0 }
                     Box(

@@ -98,6 +98,7 @@ fun WebuiApp(
     onOpenThreads: () -> Unit,
     permission: String = "ask",
     effort: String? = null,
+    usagePercent: Float? = null,
     threads: List<dev.codex.ui.ThreadInfo> = emptyList(),
     currentThreadId: String? = null,
     onSelectThread: (String) -> Unit = {},
@@ -191,6 +192,7 @@ fun WebuiApp(
                     onPickModel = onPickModel,
                     onPickEffort = onPickEffort,
                     onPickPermission = onPickPermission,
+                    usagePercent = usagePercent,
                 )
             }
         }

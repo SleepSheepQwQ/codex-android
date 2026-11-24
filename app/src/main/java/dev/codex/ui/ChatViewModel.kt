@@ -131,6 +131,7 @@ data class UiState(
     val blocks: List<Block> = emptyList(),
     val error: String? = null,
     val usage: String? = null,
+    val usagePercent: Float? = null,
     val threads: List<ThreadInfo> = emptyList(),
     val loadingThread: String? = null,
     val permission: String = "default",
@@ -276,10 +277,21 @@ class ChatViewModel : ViewModel() {
             "thread/tokenUsage/updated" -> {
                 val total = params.obj("tokenUsage")?.obj("total")
                 val tokens = total?.int("totalTokens")
+                val usageObj = params.obj("tokenUsage")
+                val window = usageObj?.int("modelContextWindow")
+                val lastTokens = usageObj?.obj("last")?.int("totalTokens")
+                val percent = if (window != null && window > 0 && lastTokens != null) {
+                    (lastTokens.toFloat() / window.toFloat()).coerceIn(0f, 1f)
+                } else null
                 if (tokens != null) {
                     val cached = total.int("cachedInputTokens") ?: 0
                     val out = total.int("outputTokens") ?: 0
-                    update { it.copy(usage = "总 $tokens tokens · 缓存 $cached · 输出 $out") }
+                    update {
+                        it.copy(
+                            usage = "总 $tokens tokens · 缓存 $cached · 输出 $out",
+                            usagePercent = percent,
+                        )
+                    }
                 }
             }
 

@@ -71,6 +71,7 @@ class MainActivity : ComponentActivity() {
                         onOpenThreads = { vm.refreshThreadList() },
                         permission = state.permission,
                         effort = state.effort,
+                        usagePercent = state.usagePercent,
                         threads = state.threads,
                         currentThreadId = state.threadId,
                         onSelectThread = { vm.openThread(it) },
