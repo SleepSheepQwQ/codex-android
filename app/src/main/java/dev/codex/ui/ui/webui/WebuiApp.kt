@@ -115,6 +115,7 @@ fun WebuiApp(
     onDecision: (RequestId, String) -> Boolean = { _, _ -> false },
     onFolderPicked: (String) -> Unit = {},
     onProjectlessPicked: () -> Unit = {},
+    onListFolders: (String, (Result<List<String>>) -> Unit) -> Unit = { _, _ -> },
     projectLabel: String = "Tasks",
     permission: String = "ask",
     effort: String? = null,
@@ -273,17 +274,38 @@ fun WebuiApp(
         closeTopLayer()
     }
 
-    // add：系统文件选择器（无需权限）；项目：OpenDocumentTree
-    // 目录浏览：读 App 可访问的文件系统（无存储权限时只列 App 私有目录）
-    var folderPath by remember { mutableStateOf(context.filesDir?.absolutePath ?: "/") }
-    val folderEntries = remember(folderPath) {
-        runCatching {
-            java.io.File(folderPath).listFiles()
-                ?.filter { it.isDirectory }
-                ?.map { it.name }
-                ?.sorted()
-                ?: emptyList()
-        }.getOrDefault(emptyList())
+    // 项目目录由 app-server 读取，避免 Android App 沙盒看不到 Termux home。
+    fun normalizeFolderPath(value: String): String {
+        val trimmed = value.trim()
+        return when {
+            trimmed == "~" -> "/data/data/com.termux/files/home"
+            trimmed.startsWith("~/") ->
+                "/data/data/com.termux/files/home/" + trimmed.removePrefix("~/")
+            trimmed.isBlank() -> "/data/data/com.termux/files/home"
+            else -> trimmed
+        }
+    }
+    var folderPath by remember(threadPath) {
+        mutableStateOf(
+            normalizeFolderPath(
+                threadPath.ifBlank { "/data/data/com.termux/files/home" }
+            )
+        )
+    }
+    var folderEntries by remember { mutableStateOf<List<String>>(emptyList()) }
+    var folderError by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(folderOpen, folderPath) {
+        if (!folderOpen) return@LaunchedEffect
+        val requested = folderPath
+        folderError = null
+        onListFolders(requested) { result ->
+            if (folderPath != requested) return@onListFolders
+            result.onSuccess { folderEntries = it }
+                .onFailure {
+                    folderEntries = emptyList()
+                    folderError = it.message ?: "无法读取文件夹"
+                }
+        }
     }
 
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -633,6 +655,7 @@ fun WebuiApp(
             visible = folderOpen,
             currentPath = folderPath,
             entries = folderEntries,
+            error = folderError,
             onPick = { picked ->
                 onFolderPicked(picked)
                 planMode = false
@@ -648,7 +671,7 @@ fun WebuiApp(
                 folderOpen = false
             },
             onClose = { folderOpen = false },
-            onNavigate = { folderPath = it },
+            onNavigate = { folderPath = normalizeFolderPath(it) },
         )
 
         // toast 必须是根 Box 的最后一个 child，才能盖住所有浮层。

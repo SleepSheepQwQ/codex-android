@@ -1564,6 +1564,25 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         update { it.copy(error = details) }
     }
 
+    fun listDirectories(path: String, onResult: (Result<List<String>>) -> Unit) {
+        viewModelScope.launch {
+            val result = runCatching {
+                client.call(
+                    "fs/readDirectory",
+                    buildJsonObject { put("path", path) },
+                    15_000,
+                )["entries"]
+                    ?.let { it as? JsonArray }
+                    ?.mapNotNull { it as? JsonObject }
+                    ?.filter { (it["isDirectory"] as? JsonPrimitive)?.content == "true" }
+                    ?.mapNotNull { it.str("fileName") }
+                    ?.sorted()
+                    ?: emptyList()
+            }
+            onResult(result)
+        }
+    }
+
     fun chooseModel(model: ModelInfo) {
         val effort = model.defaultEffort ?: model.efforts.firstOrNull()
         preferences.edit()

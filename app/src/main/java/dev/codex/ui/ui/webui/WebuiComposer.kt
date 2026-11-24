@@ -506,6 +506,7 @@ private fun ModelPicker(
     onPickEffort: (String) -> Unit,
     onPickPermission: (String) -> Unit,
 ) {
+    val strings = LocalWebuiStrings.current
     val density = LocalDensity.current
     val gapPx = with(density) { 36.dp.roundToPx() }
     val marginPx = with(density) { 8.dp.roundToPx() }

@@ -126,12 +126,14 @@ fun WebuiFolderDialog(
     visible: Boolean,
     currentPath: String,
     entries: List<String>,
+    error: String? = null,
     onPick: (String) -> Unit,
     onPickProjectless: () -> Unit = {},
     onClose: () -> Unit,
     onNavigate: (String) -> Unit = {},
 ) {
     if (!visible) return
+    val strings = LocalWebuiStrings.current
 
     // 选中项与地址栏输入都以 currentPath 归零：换目录后不保留旧选择。
     var selected by remember(currentPath) {
@@ -191,7 +193,7 @@ fun WebuiFolderDialog(
                     ) {
                         Column(Modifier.weight(1f)) {
                             // .folder-head strong {font-size:14px}
-                            Text("项目", color = Tokens.Text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                            Text(strings.projects, color = Tokens.Text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                             // .folder-head span {color:var(--faint); font-size:10.5px}
                             Text("选择新任务的工作位置。", color = Tokens.Faint, fontSize = 10.5.sp)
                         }
@@ -225,10 +227,10 @@ fun WebuiFolderDialog(
 
                     // ---------- .folder-list {flex:1; overflow:auto; padding:7px} ----------
                     Box(Modifier.weight(1f).fillMaxWidth()) {
-                        if (entries.isEmpty()) {
+                        if (error != null || entries.isEmpty()) {
                             // .list-state {padding:24px 12px; color:var(--faint); text-align:center}
                             Text(
-                                "无法浏览（App 沙盒）；可直接在地址栏输入 Termux 路径",
+                                error ?: strings.tr("没有子文件夹", "No subfolders"),
                                 color = Tokens.Faint,
                                 fontSize = 13.sp,
                                 textAlign = TextAlign.Center,
@@ -273,7 +275,7 @@ fun WebuiFolderDialog(
                         FlatButton(
                             "使用此文件夹",
                             primary = true,
-                            enabled = selected != null,
+                            enabled = selected != null && error == null,
                             onClick = { selected?.let(onPick) },
                         )
                     }

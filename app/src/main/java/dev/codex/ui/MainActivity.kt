@@ -67,6 +67,7 @@ class MainActivity : ComponentActivity() {
                         onDecision = { id, decision -> vm.respond(id, decision) },
                         onFolderPicked = { vm.setCwd(it) },
                         onProjectlessPicked = { vm.setProjectless() },
+                        onListFolders = { path, callback -> vm.listDirectories(path, callback) },
                         projectLabel = if (state.projectless) {
                             "Tasks"
                         } else {
