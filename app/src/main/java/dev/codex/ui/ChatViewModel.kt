@@ -269,6 +269,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             is CodexEvent.Note -> onNote(event.method, event.params)
 
             is CodexEvent.Ask -> {
+                if (!eventMatchesActiveThread(event.params)) return
                 val block = Block.Ask(
                     key = "ask-${event.id}",
                     requestId = event.id,
@@ -281,6 +282,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun onNote(method: String, params: JsonObject) {
+        if (!eventMatchesActiveThread(params)) return
         when (method) {
             "turn/started" -> {
                 val id = params.obj("turn")?.str("id")
@@ -295,7 +297,15 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
             "thread/started" -> {
                 val id = params.obj("thread")?.str("id")
-                if (id != null) update { it.copy(threadId = id) }
+                if (id != null) {
+                    update {
+                        if (it.threadId == null || it.threadId == id) {
+                            it.copy(threadId = id)
+                        } else {
+                            it
+                        }
+                    }
+                }
             }
 
             "thread/tokenUsage/updated" -> {
@@ -352,6 +362,18 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 queueReasoningDelta(id, ReasoningField.Summary, params.int("summaryIndex") ?: 0, delta)
             }
         }
+    }
+
+    /**
+     * app-server 会同时推送其他后台线程和 side task 的通知。
+     * 只有当前 conversation 的 threadId 才能更新可见消息、turn 和 token usage。
+     */
+    private fun eventMatchesActiveThread(params: JsonObject): Boolean {
+        val eventThreadId = params.str("threadId")
+            ?: params.obj("thread")?.str("id")
+            ?: return true
+        val activeThreadId = _state.value.threadId ?: return true
+        return eventThreadId == activeThreadId
     }
 
     // ---- 流式节流 ----------------------------------------------------------
