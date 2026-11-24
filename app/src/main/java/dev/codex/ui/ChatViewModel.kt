@@ -57,8 +57,7 @@ data class SideTask(
  * 权限档位，照 codex-webui 的 permissionModes（app.js）：
  *   default            approvalPolicy=on-request, approvalsReviewer=user,        sandbox=workspace-write
  *   guardian-approvals approvalPolicy=on-request, approvalsReviewer=auto_review,  sandbox=workspace-write
- *   full-access        approvalPolicy=on-request, approvalsReviewer=user,        sandbox=danger-full-access
- *                      （沙箱全开，但 shell/网络命令仍逐条确认，尤其上游推送）
+ *   full-access        approvalPolicy=never,      approvalsReviewer=user,        sandbox=danger-full-access
  */
 data class PermissionMode(
     val id: String,
@@ -89,8 +88,8 @@ val PermissionModes = listOf(
     PermissionMode(
         id = "full-access",
         label = "Full access",
-        description = "文件与网络不限，但命令仍逐条确认",
-        approvalPolicy = "on-request",
+        description = "所有文件、命令与网络操作完全放行",
+        approvalPolicy = "never",
         approvalsReviewer = "user",
         sandbox = "danger-full-access",
     ),
@@ -339,9 +338,19 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     method = event.method,
                     params = event.params,
                 )
+                if (_state.value.permission == "full-access" && autoAccept(block)) return
                 update { it.copy(blocks = it.blocks + block) }
             }
         }
+    }
+
+    private fun autoAccept(block: Block.Ask): Boolean {
+        val decision = if (block.method.endsWith("permissions/requestApproval")) {
+            "acceptForSession"
+        } else {
+            "accept"
+        }
+        return client.respond(block.requestId, approvalResult(block, decision))
     }
 
     private fun onNote(method: String, params: JsonObject) {
@@ -951,6 +960,14 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         if (PermissionModes.none { it.id == id }) return
         preferences.edit().putString("permission_mode", id).apply()
         update { it.copy(permission = id) }
+        if (id == "full-access") {
+            _state.value.blocks
+                .filterIsInstance<Block.Ask>()
+                .filterNot { it.done }
+                .forEach { ask ->
+                    if (autoAccept(ask)) markAskDone(ask.requestId)
+                }
+        }
     }
 
     /** 开一个新 thread：清空消息流，下一次发送会自动 thread/start。 */
