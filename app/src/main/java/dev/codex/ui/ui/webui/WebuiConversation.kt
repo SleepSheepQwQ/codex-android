@@ -10,9 +10,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -38,19 +38,21 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.codex.ui.Block
 import dev.codex.ui.ui.Tokens
+import dev.codex.ui.ui.blocks.MarkdownBody
+import dev.codex.ui.ui.canvas.divider
 
 /**
- * 1:1 复刻 .conversation 的结构：
+ * 1:1 复刻 app.js 的 turn 结构（native timeline）：
  *
- *   <section class="conversation">            padding:22px 13px 18px (手机)
- *     <div class="empty-state"><h1>What can I help?</h1></div>
- *     <div class="turn">                      margin-bottom:16px
- *       <div class="user-turn"><div class="user-message">
+ *   <div class="turn">                                  margin-bottom:16px
+ *     <div class="user-turn"><div class="user-message">
+ *     <div class="assistant-turn native-turn-timeline"> flex column; gap 0
  *       <div class="assistant-body">
- *         <div class="turn-event-stream">      gap:16px
- *           <div class="activity-group">      .activity-item 20px 高、16px 列、gap 4
+ *         <div class="turn-event-stream">                gap:16px
+ *           <div class="activity-group">                 .activity-item 20px / 16px 列
  *           <div class="assistant-response assistant-commentary">
- *         <div class="turn-final-slot">       非 commentary 的最终答复固定在这里
+ *         <div class="worked-for-divider">               有活动且有最终答复才显示
+ *         <div class="turn-final-slot">                  非 commentary 的答复
  *           <div class="assistant-response">
  */
 
@@ -59,7 +61,45 @@ private sealed interface StreamRow {
     data class Activity(val key: String, val items: List<Block.Tool>) : StreamRow
 }
 
-private fun buildRows(blocks: List<Block>): List<StreamRow> {
+private data class TurnGroups(
+    val user: Block.User?,
+    val stream: List<StreamRow>,
+    val final: Block.Agent?,
+)
+
+private fun buildTurns(blocks: List<Block>): List<TurnGroups> {
+    val out = mutableListOf<TurnGroups>()
+    var user: Block.User? = null
+    var stream = mutableListOf<Block>()
+    var final: Block.Agent? = null
+
+    fun flush() {
+        if (user == null && stream.isEmpty() && final == null) return
+        out += TurnGroups(user, groupStream(stream), final)
+        user = null
+        stream = mutableListOf()
+        final = null
+    }
+
+    for (b in blocks) {
+        when (b) {
+            is Block.User -> {
+                flush()
+                user = b
+            }
+            is Block.Agent -> {
+                // placeAgentMessage：commentary 留在 stream，否则进 final-slot
+                if (b.commentary) stream += b else final = b
+            }
+            else -> stream += b
+        }
+    }
+    flush()
+    return out
+}
+
+/** .activity-group：连续工具合并；单条不建组（.single） */
+private fun groupStream(blocks: List<Block>): List<StreamRow> {
     val out = mutableListOf<StreamRow>()
     val run = mutableListOf<Block.Tool>()
     fun flush() {
@@ -69,14 +109,10 @@ private fun buildRows(blocks: List<Block>): List<StreamRow> {
         run.clear()
     }
     for (b in blocks) {
-        // .single 是单条：不建组，直接一行
         if (b is Block.Tool) run += b else { flush(); out += StreamRow.One(b) }
     }
     flush()
-    // .turn-final-slot：非 commentary 的 agent 消息永远排最后
-    val finals = out.filterIsInstance<StreamRow.One>()
-        .filter { (it.block as? Block.Agent)?.commentary == false }
-    return if (finals.isEmpty()) out else out.filterNot { it in finals } + finals
+    return out
 }
 
 @Composable
@@ -85,15 +121,15 @@ fun WebuiConversation(
     connected: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val rows = remember(blocks) { buildRows(blocks) }
+    val turns = remember(blocks) { buildTurns(blocks) }
     val listState = rememberLazyListState()
 
-    LaunchedEffect(rows.size, (rows.lastOrNull() as? StreamRow.One)?.block?.key) {
-        if (rows.isNotEmpty()) listState.scrollToItem(rows.lastIndex)
+    LaunchedEffect(turns.size, turns.lastOrNull()?.final?.key) {
+        if (turns.isNotEmpty()) listState.scrollToItem(turns.lastIndex)
     }
 
     if (blocks.isEmpty()) {
-        // .empty-state{height:100%;display:flex;place-items:center} + h1{22px;610}
+        // .empty-state{height:100%;place-items:center} h1{22px;610;line-height:1.2}
         Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(
                 "我能帮你做些什么？",
@@ -108,35 +144,59 @@ fun WebuiConversation(
     LazyColumn(
         state = listState,
         modifier = modifier,
-        contentPadding = PaddingValues(
-            start = 13.dp,
-            end = 13.dp,
-            top = 22.dp,
-            bottom = 18.dp,
-        ),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        contentPadding = PaddingValues(start = 13.dp, end = 13.dp, top = 22.dp, bottom = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp), // .turn margin-bottom 16
     ) {
-        items(rows, key = { keyOf(it) }) { row ->
-            when (row) {
-                is StreamRow.One -> when (val block = row.block) {
-                    is Block.User -> UserMessage(block)
-                    is Block.Agent -> AgentMessage(block)
-                    is Block.Think -> ReasoningRow(block)
-                    is Block.Tool -> ToolRow(block)
-                    is Block.Ask -> ApprovalCard(block)
-                }
-                is StreamRow.Activity -> ActivityGroup(row)
-            }
+        items(turns, key = { it.user?.key ?: it.final?.key ?: it.hashCode().toString() }) { turn ->
+            TurnView(turn)
         }
     }
 }
 
-private fun keyOf(row: StreamRow): String = when (row) {
-    is StreamRow.One -> row.block.key
-    is StreamRow.Activity -> row.key
+@Composable
+private fun TurnView(turn: TurnGroups) {
+    Column(Modifier.fillMaxWidth()) {
+        turn.user?.let { UserMessage(it) }
+
+        // .assistant-turn.native-turn-timeline{display:flex;flex-direction:column;gap:0}
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(top = if (turn.user != null) 16.dp else 0.dp)
+        ) {
+            // .turn-event-stream{gap:16px}
+            turn.stream.forEachIndexed { index, row ->
+                if (index > 0) Spacer(Modifier.height(16.dp))
+                when (row) {
+                    is StreamRow.One -> when (val b = row.block) {
+                        is Block.Agent -> Commentary(b)
+                        is Block.Think -> ReasoningRow(b)
+                        is Block.Tool -> ToolRow(b)
+                        is Block.Ask -> ApprovalCard(b)
+                        is Block.User -> Unit
+                    }
+                    is StreamRow.Activity -> ActivityGroup(row)
+                }
+            }
+
+            // .worked-for-divider{padding:16px 0;gap:8px;13px/20px;color:text-secondary}
+            if (turn.stream.isNotEmpty() && turn.final != null) {
+                Column(
+                    Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Box(Modifier.fillMaxWidth().height(1.dp).divider(Tokens.BorderStrong))
+                    Text("处理过程", color = Tokens.TextSecondary, fontSize = 13.sp, lineHeight = 20.sp)
+                }
+            }
+
+            // .turn-final-slot
+            turn.final?.let { FinalMessage(it) }
+        }
+    }
 }
 
-/** .user-turn{display:flex;justify-content:flex-end} > .user-message{max-width:90%;padding:8px 12px;border:0;border-radius:16px;background:color-mix(text 5%)} */
+/** .user-message{max-width:90%;padding:8px 12px;border:0;border-radius:16px;background:color-mix(text 5%)} */
 @Composable
 private fun UserMessage(block: Block.User) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
@@ -154,26 +214,28 @@ private fun UserMessage(block: Block.User) {
     }
 }
 
-/** .message-text{font-size:13px;line-height:21px;color:var(--app-text)} */
+/** .assistant-response.assistant-commentary：留在流里 */
 @Composable
-private fun AgentMessage(block: Block.Agent) {
-    Text(
-        block.text,
-        color = Tokens.Text,
-        fontSize = 13.sp,
-        lineHeight = 21.sp,
-        modifier = Modifier.fillMaxWidth(),
-    )
+private fun Commentary(block: Block.Agent) {
+    MarkdownBody(block.text)
 }
 
-/** .activity-item{grid-template-columns:16px 1fr;min-height:20px;gap:4px;padding:0;margin-top:4px} */
+/** .assistant-response（final-slot） */
+@Composable
+private fun FinalMessage(block: Block.Agent) {
+    MarkdownBody(block.text)
+}
+
+/** .activity-item{grid-template-columns:16px minmax(0,1fr) 18px;min-height:20px;column-gap:4px;padding:0} */
 @Composable
 private fun ReasoningRow(block: Block.Think) {
     ActivityLine(
-        dot = if (block.streaming) "•" else "•",
+        dot = "•",
         tint = if (block.streaming) Tokens.Muted else Tokens.Success,
         name = if (block.streaming) "思考中" else "已思考",
         detail = "",
+        result = if (block.streaming) "" else "✓",
+        failed = false,
     )
 }
 
@@ -185,6 +247,8 @@ private fun ToolRow(block: Block.Tool) {
         tint = if (failed) Tokens.Danger else Tokens.Success,
         name = block.title,
         detail = block.detail,
+        result = if (failed) "×" else "✓",
+        failed = failed,
     )
 }
 
@@ -194,6 +258,8 @@ private fun ActivityLine(
     tint: Color,
     name: String,
     detail: String,
+    result: String,
+    failed: Boolean,
 ) {
     Row(
         Modifier
@@ -229,10 +295,20 @@ private fun ActivityLine(
                 )
             }
         }
+        // .activity-result{display:grid;place-items:center;font-size:12px}
+        Box(Modifier.width(18.dp), contentAlignment = Alignment.CenterEnd) {
+            if (result.isNotEmpty()) {
+                Text(
+                    result,
+                    color = if (failed) Tokens.Danger else Tokens.Success,
+                    fontSize = 12.sp,
+                )
+            }
+        }
     }
 }
 
-/** .activity-group：多条的折叠；.single 隐藏组头 */
+/** .activity-group：多条折叠；.single 隐藏组头 */
 @Composable
 private fun ActivityGroup(row: StreamRow.Activity) {
     var open by remember(row.key) { mutableStateOf(false) }
@@ -264,9 +340,7 @@ private fun ActivityGroup(row: StreamRow.Activity) {
                 modifier = Modifier.weight(1f),
             )
         }
-        if (open) {
-            row.items.forEach { ToolRow(it) }
-        }
+        if (open) row.items.forEach { ToolRow(it) }
     }
 }
 
@@ -282,7 +356,7 @@ private fun summaryOf(items: List<Block.Tool>): String {
     return if (parts.isEmpty()) "已完成" else parts.joinToString(" · ")
 }
 
-/** .approval-card{border-radius:24px;background:var(--surface)} + .approval-actions 按钮 28px */
+/** .approval-card{border-radius:24px;background:var(--surface)} */
 @Composable
 private fun ApprovalCard(block: Block.Ask) {
     Column(
@@ -303,15 +377,14 @@ private fun ApprovalCard(block: Block.Ask) {
             overflow = TextOverflow.Ellipsis,
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            Text(
-                "请求审批",
-                color = Tokens.Muted,
-                fontSize = 12.sp,
-                modifier = Modifier
+            Box(
+                Modifier
                     .clip(CircleShape)
                     .background(Tokens.SurfaceHigh)
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
-            )
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+            ) {
+                Text("请求审批", color = Tokens.Muted, fontSize = 12.sp)
+            }
         }
     }
 }
