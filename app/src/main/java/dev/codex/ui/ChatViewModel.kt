@@ -331,6 +331,9 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     )
                     return
                 }
+                if (_state.value.permission == "full-access" && autoAccept(event)) {
+                    return
+                }
                 val block = Block.Ask(
                     key = "ask-${event.id}",
                     requestId = event.id,
@@ -340,6 +343,21 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 update { it.copy(blocks = it.blocks + block) }
             }
         }
+    }
+
+    private fun autoAccept(event: CodexEvent.Ask): Boolean {
+        val ask = Block.Ask(
+            key = "ask-${event.id}",
+            requestId = event.id,
+            method = event.method,
+            params = event.params,
+        )
+        val decision = if (event.method.endsWith("permissions/requestApproval")) {
+            "acceptForSession"
+        } else {
+            "accept"
+        }
+        return client.respond(event.id, approvalResult(ask, decision))
     }
 
     private fun onNote(method: String, params: JsonObject) {
