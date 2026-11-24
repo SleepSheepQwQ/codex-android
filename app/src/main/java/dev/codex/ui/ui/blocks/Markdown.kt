@@ -1,12 +1,16 @@
 package dev.codex.ui.ui.blocks
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -76,11 +80,15 @@ private fun parseBlocks(raw: String): List<MdBlock> {
             i++
             var closed = false
             while (i < lines.size) {
-                if (lines[i].trimStart().startsWith("```")) { closed = true; i++; break }
+                if (lines[i].trimStart().startsWith("```")) {
+                    closed = true
+                    i++
+                    break
+                }
                 body.appendLine(lines[i])
                 i++
             }
-            // 流式时未闭合：仍然按代码块渲染（marked 也会这样输出）
+            // 流式时未闭合：仍按代码块渲染（marked 同样会输出 pre）
             out += MdBlock.Code(lang, body.toString().trimEnd('\n'))
             if (!closed) break
             continue
@@ -92,12 +100,13 @@ private fun parseBlocks(raw: String): List<MdBlock> {
             continue
         }
 
-        headingLine.find(line)?.let {
+        val heading = headingLine.find(line)
+        if (heading != null) {
             flushPara()
-            out += MdBlock.Heading(it.groupValues[1].length, it.groupValues[2])
+            out += MdBlock.Heading(heading.groupValues[1].length, heading.groupValues[2])
             i++
-            return@let
-        }?.also { continue }
+            continue
+        }
 
         if (hrLine.matches(line)) {
             flushPara()
@@ -106,26 +115,33 @@ private fun parseBlocks(raw: String): List<MdBlock> {
             continue
         }
 
-        ulLine.find(line)?.let {
+        val ul = ulLine.find(line)
+        if (ul != null) {
             flushPara()
-            out += MdBlock.ListItem(ordered = false, number = 0, text = it.groupValues[2])
+            out += MdBlock.ListItem(ordered = false, number = 0, text = ul.groupValues[2])
             i++
-            return@let
-        }?.also { continue }
+            continue
+        }
 
-        olLine.find(line)?.let {
+        val ol = olLine.find(line)
+        if (ol != null) {
             flushPara()
-            out += MdBlock.ListItem(true, it.groupValues[2].toIntOrNull() ?: 1, it.groupValues[3])
+            out += MdBlock.ListItem(
+                ordered = true,
+                number = ol.groupValues[2].toIntOrNull() ?: 1,
+                text = ol.groupValues[3],
+            )
             i++
-            return@let
-        }?.also { continue }
+            continue
+        }
 
-        quoteLine.find(line)?.let {
+        val quote = quoteLine.find(line)
+        if (quote != null) {
             flushPara()
-            out += MdBlock.Quote(it.groupValues[1])
+            out += MdBlock.Quote(quote.groupValues[1])
             i++
-            return@let
-        }?.also { continue }
+            continue
+        }
 
         if (para.isNotEmpty()) para.append('\n')
         para.append(line)
@@ -194,13 +210,14 @@ fun MarkdownBody(text: String) {
                 is MdBlock.Quote -> Row(
                     Modifier
                         .fillMaxWidth()
+                        .height(IntrinsicSize.Min)
                         .padding(vertical = 2.dp),
                 ) {
-                    Spacer(
+                    Box(
                         Modifier
                             .width(2.dp)
-                            .padding(top = 2.dp)
-                            .width(2.dp)
+                            .fillMaxHeight()
+                            .background(Tokens.HairlineStrong)
                     )
                     Text(
                         text = inline(block.text),
