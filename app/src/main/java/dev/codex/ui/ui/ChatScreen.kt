@@ -176,6 +176,11 @@ fun ChatScreen(vm: ChatViewModel = viewModel()) {
                 threadsOpen = false
             },
             onDelete = { id -> vm.deleteThread(id) },
+            sideTasks = state.sideTasks,
+            onOpenSide = { id ->
+                vm.openThread(id)
+                threadsOpen = false
+            },
             onClose = { threadsOpen = false },
         )
     }

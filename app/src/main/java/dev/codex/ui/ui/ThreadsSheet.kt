@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.codex.ui.SideTask
 import dev.codex.ui.ThreadInfo
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -54,6 +55,8 @@ fun ThreadsSheet(
     onOpen: (String) -> Unit,
     onNew: () -> Unit,
     onDelete: (String) -> Unit,
+    sideTasks: List<SideTask>,
+    onOpenSide: (String) -> Unit,
     onClose: () -> Unit,
 ) {
     var pendingDelete by remember { mutableStateOf<ThreadInfo?>(null) }
@@ -66,6 +69,51 @@ fun ThreadsSheet(
                 .fillMaxWidth()
                 .navigationBarsPadding(),
         ) {
+            if (sideTasks.isNotEmpty()) {
+                Text(
+                    "Side tasks",
+                    color = Tokens.TextSecondary,
+                    fontSize = Tokens.FontSmall,
+                    modifier = Modifier.padding(start = 24.dp, top = 4.dp, bottom = 4.dp),
+                )
+                sideTasks.forEach { task ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable { onOpenSide(task.threadId) }
+                            .padding(horizontal = 24.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                task.title,
+                                color = Tokens.TextPrimary,
+                                fontSize = Tokens.FontSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                task.subtitle.ifBlank { task.threadId },
+                                color = Tokens.TextTertiary,
+                                fontSize = Tokens.FontMeta,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Text(
+                            task.status,
+                            color = when {
+                                task.status.contains("fail") || task.status.contains("error") -> Tokens.Danger
+                                task.status.contains("run") || task.status.contains("progress") -> Tokens.Accent
+                                else -> Tokens.Success
+                            },
+                            fontSize = Tokens.FontMeta,
+                        )
+                    }
+                }
+                HorizontalDivider(color = Tokens.Hairline, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+            }
+
             Row(
                 Modifier
                     .fillMaxWidth()

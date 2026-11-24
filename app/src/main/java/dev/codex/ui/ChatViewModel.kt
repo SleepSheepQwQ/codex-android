@@ -35,6 +35,19 @@ data class ThreadInfo(
 )
 
 /**
+ * 子任务卡片，对应 codex-webui 的 state.sideTasks：
+ *   collabAgentToolCall → receiverThreadIds[] + prompt/model/agentsStates[tid].status
+ *   subAgentActivity    → agentThreadId + agentPath + status
+ * 点开就是 openThread(子线程 id)。
+ */
+data class SideTask(
+    val threadId: String,
+    val title: String,
+    val subtitle: String,
+    val status: String,
+)
+
+/**
  * 权限档位，照 codex-webui 的 permissionModes（app.js）：
  *   default            approvalPolicy=on-request, approvalsReviewer=user,        sandbox=workspace-write
  *   guardian-approvals approvalPolicy=on-request, approvalsReviewer=auto_review,  sandbox=workspace-write
@@ -116,6 +129,7 @@ data class UiState(
     val loadingThread: String? = null,
     val permission: String = "default",
     val cwd: String? = null,
+    val sideTasks: List<SideTask> = emptyList(),
 ) {
     val busy: Boolean get() = turnId != null
 }
@@ -385,6 +399,36 @@ class ChatViewModel : ViewModel() {
                 }
             }
 
+            "collabAgentToolCall" -> {
+                val prompt = item.str("prompt") ?: ""
+                val model = item.str("model") ?: ""
+                val states = item["agentsStates"] as? JsonObject
+                (item["receiverThreadIds"] as? JsonArray)?.forEach { idElement ->
+                    val tid = (idElement as? JsonPrimitive)?.content ?: return@forEach
+                    val state = states?.obj(tid)
+                    upsertSideTask(
+                        SideTask(
+                            threadId = tid,
+                            title = model.ifBlank { "侧任务" },
+                            subtitle = (state?.str("message") ?: prompt).take(120),
+                            status = state?.str("status") ?: "running",
+                        )
+                    )
+                }
+            }
+
+            "subAgentActivity" -> {
+                val tid = item.str("agentThreadId") ?: return
+                upsertSideTask(
+                    SideTask(
+                        threadId = tid,
+                        title = item.str("agentPath")?.takeIf { it.isNotBlank() } ?: "子代理",
+                        subtitle = item.str("message") ?: "",
+                        status = item.str("status") ?: "running",
+                    )
+                )
+            }
+
             else -> {
                 val title = toolTitle(type, item)
                 if (title == null) return
@@ -398,6 +442,18 @@ class ChatViewModel : ViewModel() {
                 }
             }
         }
+    }
+
+    /** 子任务按 threadId 去重更新（webui 的 state.sideTasks 语义）。 */
+    private fun upsertSideTask(task: SideTask) {
+        val list = _state.value.sideTasks
+        val index = list.indexOfFirst { it.threadId == task.threadId }
+        val next = if (index >= 0) {
+            list.toMutableList().also { it[index] = task }
+        } else {
+            list + task
+        }
+        update { it.copy(sideTasks = next) }
     }
 
     private fun contentText(item: JsonObject): String {
