@@ -136,10 +136,11 @@ class CodexClient(private val url: String) {
     }
 
     fun respond(id: Int, result: JsonObject) {
+        // 与 codex-webui/server.ts 的 sendRaw({ id, result }) 保持一致：
+        // codex app-server 接受不带 jsonrpc 字段的 response。
         socket?.send(
             JsonObject(
                 mapOf(
-                    "jsonrpc" to JsonPrimitive("2.0"),
                     "id" to JsonPrimitive(id),
                     "result" to result,
                 )
