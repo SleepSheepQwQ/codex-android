@@ -49,6 +49,7 @@ import dev.codex.ui.codex.obj
 import dev.codex.ui.codex.str
 import dev.codex.ui.ui.Tokens
 import dev.codex.ui.ui.blocks.MarkdownBody
+import dev.codex.ui.ui.blocks.MarkdownImage
 import dev.codex.ui.ui.canvas.divider
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -186,6 +187,7 @@ private fun TurnView(turn: TurnGroups, cwd: String, onDecision: (RequestId, Stri
                         is Block.Agent -> Commentary(b, cwd)
                         is Block.Think -> ReasoningRow(b, cwd)
                         is Block.Tool -> ToolRow(b)
+                        is Block.Media -> MediaRow(b, cwd)
                         is Block.Ask -> ApprovalCard(b, onDecision)
                         is Block.User -> Unit
                     }
@@ -338,6 +340,59 @@ private fun ReasoningRow(block: Block.Think, cwd: String) {
 @Composable
 private fun ToolRow(block: Block.Tool) {
     if (block.title == TITLE_FILE_EDIT) FileChangeCard(block) else ActivityToolRow(block)
+}
+
+@Composable
+private fun MediaRow(block: Block.Media, cwd: String) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = 24.dp, top = 4.dp, bottom = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (block.source.isNotBlank()) {
+            MarkdownImage(
+                source = block.source,
+                alt = block.title,
+                cwd = cwd,
+            )
+        } else if (block.error == null) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 72.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(Tokens.Fog),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    if (block.status.lowercase() in setOf("running", "inprogress", "generating")) {
+                        "正在生成图片…"
+                    } else {
+                        "正在读取图片…"
+                    },
+                    color = Tokens.Faint,
+                    fontSize = 12.sp,
+                )
+            }
+        }
+        block.error?.let {
+            Text(
+                it,
+                color = Tokens.Danger,
+                fontSize = 11.sp,
+                lineHeight = 17.sp,
+            )
+        }
+        if (block.detail.isNotBlank()) {
+            Text(
+                block.detail,
+                color = Tokens.Faint,
+                fontSize = 10.sp,
+                lineHeight = 16.sp,
+            )
+        }
+    }
 }
 
 @Composable

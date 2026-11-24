@@ -2,6 +2,7 @@ package dev.codex.ui
 
 import android.app.Application
 import android.content.Context
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.codex.ui.codex.CodexClient
@@ -27,6 +28,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import java.io.File
 
 data class ModelInfo(
     val id: String,
@@ -125,6 +127,14 @@ sealed interface Block {
         val detail: String,
         val status: String,
         val output: String?,
+    ) : Block
+    data class Media(
+        override val key: String,
+        val source: String,
+        val title: String,
+        val detail: String,
+        val status: String,
+        val error: String?,
     ) : Block
 
     data class Ask(
@@ -960,6 +970,98 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
 
+            "imageView" -> {
+                val path = item.str("path") ?: return
+                val localPath = localImagePath(path)
+                val cachedSource = (existing as? Block.Media)
+                    ?.source
+                    ?.takeIf { it.startsWith("data:", ignoreCase = true) }
+                val media = Block.Media(
+                    key = id,
+                    source = cachedSource ?: if (localPath == null) path else "",
+                    title = "查看图片",
+                    detail = path,
+                    status = "completed",
+                    error = null,
+                )
+                if (existing is Block.Media) {
+                    mutate(id) { media }
+                } else {
+                    update { it.copy(blocks = it.blocks + media) }
+                }
+                if (localPath != null && cachedSource == null) hydrateLocalImage(id, localPath)
+            }
+
+            "imageGeneration" -> {
+                val failure = item.obj("failure")
+                val status = when {
+                    failure != null -> "failed"
+                    else -> item.str("status") ?: if (completed) "completed" else "running"
+                }
+                val fileId = item.str("fileId")?.takeIf { it.isNotBlank() }
+                val savedPath = item.str("savedPath")?.takeIf { it.isNotBlank() }
+                val source = savedPath
+                    ?: item.str("path")?.takeIf { it.isNotBlank() }
+                    ?: if (fileId == null) imageResultSource(item.str("result")) else null
+                val localPath = source?.let(::localImagePath)
+                val cachedSource = (existing as? Block.Media)
+                    ?.source
+                    ?.takeIf { it.startsWith("data:", ignoreCase = true) }
+                val error = when {
+                    failure != null -> imageGenerationFailure(failure)
+                    status.lowercase() in setOf("failed", "errored") ->
+                        "图片生成失败"
+                    status.lowercase() == "completed" && source.isNullOrBlank() ->
+                        if (fileId != null) {
+                            "图片已保存为附件，但当前连接无法读取 fileId"
+                        } else {
+                            "图片生成完成，但没有返回可显示的文件"
+                        }
+                    else -> null
+                }
+                val media = Block.Media(
+                    key = id,
+                    source = cachedSource ?: if (localPath == null) source.orEmpty() else "",
+                    title = if (error == null) "生成图片" else "图片生成失败",
+                    detail = item.str("revisedPrompt").orEmpty(),
+                    status = status,
+                    error = error,
+                )
+                if (existing is Block.Media) {
+                    mutate(id) { media }
+                } else {
+                    update { it.copy(blocks = it.blocks + media) }
+                }
+                if (localPath != null && cachedSource == null) hydrateLocalImage(id, localPath)
+                (item["inputImages"] as? JsonArray)?.forEachIndexed { index, element ->
+                    val input = element as? JsonObject ?: return@forEachIndexed
+                    val path = input.str("path") ?: return@forEachIndexed
+                    val key = "$id-input-$index"
+                    val localInputPath = localImagePath(path)
+                    val cachedInput = _state.value.blocks
+                        .firstOrNull { it.key == key }
+                        ?.let { it as? Block.Media }
+                        ?.source
+                        ?.takeIf { it.startsWith("data:", ignoreCase = true) }
+                    val inputMedia = Block.Media(
+                        key = key,
+                        source = cachedInput ?: if (localInputPath == null) path else "",
+                        title = "参考图片",
+                        detail = path,
+                        status = "completed",
+                        error = null,
+                    )
+                    if (_state.value.blocks.any { it.key == key }) {
+                        mutate(key) { inputMedia }
+                    } else {
+                        update { it.copy(blocks = it.blocks + inputMedia) }
+                    }
+                    if (localInputPath != null && cachedInput == null) {
+                        hydrateLocalImage(key, localInputPath)
+                    }
+                }
+            }
+
             else -> {
                 val title = toolTitle(type, item)
                 if (title == null) return
@@ -974,9 +1076,25 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                         null
                     }
                 if (existing is Block.Tool) {
-                    mutate(id) { (it as Block.Tool).copy(status = status, output = output ?: it.output) }
+                    mutate(id) {
+                        (it as Block.Tool).copy(
+                            status = status,
+                            detail = detail.ifBlank { it.detail },
+                            output = output ?: it.output,
+                        )
+                    }
                 } else {
-                    update { it.copy(blocks = it.blocks + Block.Tool(id, title, detail, status, output)) }
+                    update {
+                        it.copy(
+                            blocks = it.blocks + Block.Tool(
+                                key = id,
+                                title = title,
+                                detail = detail,
+                                status = status,
+                                output = output,
+                            )
+                        )
+                    }
                 }
             }
         }
@@ -1011,6 +1129,107 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         val content = item["content"] as? JsonArray ?: return ""
         return content.joinToString("") { element ->
             if (element is JsonObject) element.str("text") ?: "" else (element as? JsonPrimitive)?.content ?: ""
+        }
+    }
+
+    private fun imageResultSource(result: String?): String? {
+        val value = result?.trim()?.takeIf { it.isNotBlank() } ?: return null
+        if (
+            value.startsWith("data:", ignoreCase = true) ||
+            value.startsWith("http://", ignoreCase = true) ||
+            value.startsWith("https://", ignoreCase = true) ||
+            value.startsWith("file://", ignoreCase = true) ||
+            value.startsWith("content://", ignoreCase = true)
+        ) {
+            return value
+        }
+        val mime = when {
+            value.startsWith("/9j/") -> "image/jpeg"
+            value.startsWith("R0lGOD") -> "image/gif"
+            value.startsWith("UklGR") -> "image/webp"
+            else -> "image/png"
+        }
+        return "data:$mime;base64,$value"
+    }
+
+    private fun imageGenerationFailure(failure: JsonObject): String {
+        val type = failure.str("type") ?: "unknown"
+        return when (type) {
+            "usageLimitExceeded" -> {
+                val limit = failure.str("limitId")?.takeIf { it.isNotBlank() }
+                if (limit == null) "图片生成额度已用完" else "图片生成额度已用完（$limit）"
+            }
+            else -> "图片生成失败：$type"
+        }
+    }
+
+    private fun localImagePath(source: String): String? {
+        val value = source.trim()
+        if (
+            value.startsWith("data:", ignoreCase = true) ||
+            value.startsWith("http://", ignoreCase = true) ||
+            value.startsWith("https://", ignoreCase = true) ||
+            value.startsWith("content://", ignoreCase = true)
+        ) {
+            return null
+        }
+        val withoutScheme = when {
+            value.startsWith("file://", ignoreCase = true) ->
+                Uri.parse(value).path ?: return null
+            else -> value.removePrefix("sandbox:").removePrefix("file:")
+        }
+        val cwd = _state.value.cwd
+        return when {
+            withoutScheme.startsWith("/") -> withoutScheme
+            withoutScheme.startsWith("~/") ->
+                "/data/data/com.termux/files/home/" + withoutScheme.removePrefix("~/")
+            cwd != null -> File(cwd, withoutScheme).path
+            else -> null
+        }
+    }
+
+    private fun hydrateLocalImage(key: String, path: String) {
+        viewModelScope.launch {
+            runCatching {
+                client.call(
+                    "fs/readFile",
+                    buildJsonObject { put("path", path) },
+                    30000,
+                ).str("dataBase64") ?: error("app-server 没有返回图片内容")
+            }.onSuccess { data ->
+                if (data.length > 28 * 1024 * 1024) {
+                    mutate(key) { block ->
+                        if (block is Block.Media) {
+                            block.copy(error = "图片超过 20 MB")
+                        } else {
+                            block
+                        }
+                    }
+                    return@onSuccess
+                }
+                val mime = when (path.substringAfterLast('.', "").lowercase()) {
+                    "jpg", "jpeg" -> "image/jpeg"
+                    "gif" -> "image/gif"
+                    "webp" -> "image/webp"
+                    "bmp" -> "image/bmp"
+                    else -> "image/png"
+                }
+                mutate(key) { block ->
+                    if (block is Block.Media) {
+                        block.copy(source = "data:$mime;base64,$data", error = null)
+                    } else {
+                        block
+                    }
+                }
+            }.onFailure { error ->
+                mutate(key) { block ->
+                    if (block is Block.Media) {
+                        block.copy(error = "无法读取本地图片：${error.message ?: "未知错误"}")
+                    } else {
+                        block
+                    }
+                }
+            }
         }
     }
 

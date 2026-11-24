@@ -193,7 +193,11 @@ internal fun MarkdownImage(
                         .padding(10.dp),
                 ) {
                     Text(alt.ifBlank { "图片无法加载" }, color = Tokens.Muted, fontSize = 12.sp)
-                    Text(source, color = Tokens.Faint, fontSize = 10.sp)
+                    Text(
+                        source.take(240).let { if (source.length > 240) "$it…" else it },
+                        color = Tokens.Faint,
+                        fontSize = 10.sp,
+                    )
                 }
             },
         )
