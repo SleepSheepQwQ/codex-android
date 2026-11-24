@@ -361,3 +361,33 @@ private fun summaryOf(items: List<Block.Tool>): String {
     return if (parts.isEmpty()) "已完成" else parts.joinToString(" · ")
 }
 
+
+/** 渲染行：单个块，或连续多个工具块合并成一组（对应 webui 的 activity-group）。 */
+private sealed interface StreamRow {
+    data class One(val block: Block) : StreamRow
+    data class Tools(val key: String, val items: List<Block.Tool>) : StreamRow
+}
+
+private fun rowKey(row: StreamRow): String = when (row) {
+    is StreamRow.One -> row.block.key
+    is StreamRow.Tools -> row.key
+}
+
+private fun groupRows(blocks: List<Block>): List<StreamRow> {
+    val out = mutableListOf<StreamRow>()
+    val run = mutableListOf<Block.Tool>()
+    fun flush() {
+        if (run.isEmpty()) return
+        if (run.size == 1) {
+            out += StreamRow.One(run[0])
+        } else {
+            out += StreamRow.Tools("group-" + run.first().key, run.toList())
+        }
+        run.clear()
+    }
+    for (block in blocks) {
+        if (block is Block.Tool) run += block else { flush(); out += StreamRow.One(block) }
+    }
+    flush()
+    return out
+}
