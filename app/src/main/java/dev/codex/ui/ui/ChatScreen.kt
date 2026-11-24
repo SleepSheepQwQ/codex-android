@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.MoreHoriz
@@ -59,6 +60,9 @@ fun ChatScreen(vm: ChatViewModel = viewModel()) {
     var threadsOpen by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
+    // activity-group 分组：连续工具块合并（必须在 composable 作用域算，不能放进 LazyListScope）
+    val rows = remember(state.blocks) { groupRows(state.blocks) }
+
     // 只做必要的跟随：结构变化或最后一块文本增长时贴底，scrollToItem 无动画。
     val tail = state.blocks.lastOrNull()
     LaunchedEffect(
@@ -94,7 +98,6 @@ fun ChatScreen(vm: ChatViewModel = viewModel()) {
                         )
                     }
                 }
-                val rows = remember(state.blocks) { groupRows(state.blocks) }
                 items(rows, key = { rowKey(it) }) { row ->
                     when (row) {
                         is StreamRow.One -> when (val block = row.block) {

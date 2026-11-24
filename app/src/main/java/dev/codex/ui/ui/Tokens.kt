@@ -76,15 +76,20 @@ object Tokens {
     val LineTitle = 26.sp
     val LineDisplay = 30.sp
 
-    /* ---------------- 线宽 ---------------- */
+    /* ---------------- 线：颜色与宽度分开 ---------------- */
 
-    val Hairline = 1.dp
+    val Line = Color(0xFF222222)
+    val LineStrong = Color(0xFF333333)
+
+    /** 线宽（Dp）。注意与颜色区分：颜色用 Line / LineStrong。 */
+    val Stroke = 1.dp
     val RuleThick = 2.dp   // 左侧竖线（引用 / 用户消息）
 
-    /* ---------------- 兼容别名（旧引用；结构化风格下不再需要渐变） ---------------- */
+    /* ---------------- 兼容别名（旧引用） ---------------- */
 
+    val Hairline = Line
+    val HairlineStrong = LineStrong
     val AccentViolet = Color(0xFF9E7BFF)
     val FontBodyLine = LineBody
     val FontSmallLine = LineSmall
-    val HairlineStrong = LineStrong
 }
