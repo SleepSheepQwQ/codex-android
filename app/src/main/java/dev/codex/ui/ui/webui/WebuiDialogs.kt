@@ -593,8 +593,12 @@ private fun SettingsNav(
     onActive: (String) -> Unit,
     onClose: () -> Unit,
 ) {
+    val strings = LocalWebuiStrings.current
     var searchQuery by remember { mutableStateOf("") }
-    val filteredGroups = SettingsNavGroups.mapNotNull { (title, items) ->
+    val localizedGroups = SettingsNavGroups.map { (title, items) ->
+        strings.settingsGroup(title) to items.map { it.copy(label = strings.settingsTitle(it.id)) }
+    }
+    val filteredGroups = localizedGroups.mapNotNull { (title, items) ->
         val filtered = items.filter {
             searchQuery.isBlank() || it.label.contains(searchQuery, ignoreCase = true)
         }
@@ -624,7 +628,7 @@ private fun SettingsNav(
             // .settings-nav-back {height:32px; gap:8px; margin-bottom:10px; padding:0 8px; radius:7px; font-size:12px}
             SettingsNavRow(
                 svg = Glyph.chevronLeft,
-                label = "返回应用",
+                label = strings.backToApp,
                 active = false,
                 iconSize = 14.dp,
                 gap = 8.dp,
@@ -652,7 +656,7 @@ private fun SettingsNav(
                     cursorBrush = SolidColor(Tokens.Text),
                     decorationBox = { inner ->
                         if (searchQuery.isEmpty()) {
-                            Text("搜索设置", color = Tokens.Faint, fontSize = 12.sp)
+                            Text(strings.searchSettings, color = Tokens.Faint, fontSize = 12.sp)
                         }
                         inner()
                     },
@@ -696,7 +700,7 @@ private fun SettingsNav(
             }
             if (filteredGroups.isEmpty()) {
                 Text(
-                    "没有匹配的设置",
+                    strings.noMatchingSettings,
                     color = Tokens.Faint,
                     fontSize = 12.sp,
                     modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
@@ -767,6 +771,7 @@ private fun SettingsContent(
     onBack: () -> Unit,
     onClose: () -> Unit,
 ) {
+    val strings = LocalWebuiStrings.current
     BoxWithConstraints(modifier, contentAlignment = Alignment.TopCenter) {
         // .settings-page {width:min(768px,100%); padding:38px 42px 48px}；≤720px 时 padding:28px 20px 36px
         val padH = if (maxWidth < 720.dp) 20.dp else 42.dp
@@ -795,7 +800,7 @@ private fun SettingsContent(
                 }
                 // .settings-page-heading h1 {font-size:22px; line-height:28px; font-weight:500}
                 Text(
-                    settingsPageTitle(page),
+                    strings.settingsTitle(page),
                     color = Tokens.Text,
                     fontSize = 22.sp,
                     fontWeight = FontWeight.Medium,
@@ -804,56 +809,56 @@ private fun SettingsContent(
 
             when (page) {
                 "profile" -> {
-                    SettingsSectionTitle("账号")
-                    SettingsValueRow("用户名", accountName)
-                    SettingsValueRow("头像", accountInitials)
-                    SettingsValueRow("方案", accountPlan.ifBlank { "API key" })
-                    SettingsValueRow("端点", "ws://127.0.0.1:8765")
-                    SettingsActionRow("刷新账户", destructive = false, onClick = onAccountRefresh)
+                    SettingsSectionTitle(strings.account)
+                    SettingsValueRow(strings.username, accountName)
+                    SettingsValueRow(strings.avatar, accountInitials)
+                    SettingsValueRow(strings.plan, accountPlan.ifBlank { "API key" })
+                    SettingsValueRow(strings.endpoint, "ws://127.0.0.1:8765")
+                    SettingsActionRow(strings.refreshAccount, destructive = false, onClick = onAccountRefresh)
                     if (accountCanLogout) {
-                        SettingsActionRow("退出登录", destructive = true, onClick = onLogout)
+                        SettingsActionRow(strings.logout, destructive = true, onClick = onLogout)
                     }
-                    SettingsSectionTitle("会话存储", spaced = true)
-                    SettingsValueRow("位置", "~/.codex/sessions")
+                    SettingsSectionTitle(strings.sessionStorage, spaced = true)
+                    SettingsValueRow(strings.location, "~/.codex/sessions")
                 }
                 "keyboard-shortcuts" -> {
-                    SettingsSectionTitle("会话")
-                    ShortcutRow("新对话", "⌘K")
-                    ShortcutRow("发送", "Enter")
-                    ShortcutRow("换行", "Shift+Enter")
-                    ShortcutRow("停止", "Esc")
-                    SettingsSectionTitle("面板", spaced = true)
-                    ShortcutRow("切换侧栏", "⌘B")
-                    ShortcutRow("切换终端", "⌘J")
+                    SettingsSectionTitle(strings.session)
+                    ShortcutRow(strings.newChat, "⌘K")
+                    ShortcutRow(strings.send, "Enter")
+                    ShortcutRow(strings.newline, "Shift+Enter")
+                    ShortcutRow(strings.stop, "Esc")
+                    SettingsSectionTitle(strings.panels, spaced = true)
+                    ShortcutRow(strings.toggleSidebar, "⌘B")
+                    ShortcutRow(strings.toggleTerminal, "⌘J")
                 }
                 "general-settings" -> {
-                    SettingsSectionTitle("权限")
+                    SettingsSectionTitle(strings.permissionSection)
                     SettingsToggleRow(
-                        label = "代我审批",
-                        description = "在 Composer 中显示“代我审批”",
+                        label = strings.approveForMe,
+                        description = strings.showAutoReview,
                         checked = autoReviewEnabled,
                         onCheckedChange = onAutoReviewChanged,
                     )
                     SettingsToggleRow(
-                        label = "完全访问权限",
-                        description = "在 Composer 中显示完全访问",
+                        label = strings.fullAccess,
+                        description = strings.showFullAccess,
                         checked = fullAccessEnabled,
                         onCheckedChange = onFullAccessChanged,
                     )
-                    SettingsValueRow("当前审批模式", permissionLabel)
-                    SettingsValueRow("当前项目", projectValue)
-                    SettingsSectionTitle("通知", spaced = true)
+                    SettingsValueRow(strings.currentPermission, permissionLabel)
+                    SettingsValueRow(strings.currentProject, projectValue)
+                    SettingsSectionTitle(strings.notifications, spaced = true)
                     SettingsToggleRow(
-                        label = "任务通知",
-                        description = "任务完成时发送系统通知",
+                        label = strings.taskNotifications,
+                        description = strings.notifyOnComplete,
                         checked = taskNotifyEnabled,
                         onCheckedChange = onTaskNotifyChanged,
                     )
-                    SettingsSectionTitle("外观", spaced = true)
+                    SettingsSectionTitle(strings.appearance, spaced = true)
                     SettingsChoiceRow(
-                        label = "语言",
-                        description = "界面语言",
-                        value = languageLabel(language),
+                        label = strings.language,
+                        description = strings.interfaceLanguage,
+                        value = strings.languageLabel(language),
                         onClick = {
                             val values = listOf("system", "zh-CN", "en")
                             val next = values[(values.indexOf(language).coerceAtLeast(0) + 1) % values.size]
@@ -862,15 +867,15 @@ private fun SettingsContent(
                     )
                 }
                 "agent" -> {
-                    SettingsValueRow("模型", modelLabel)
-                    SettingsValueRow("思考强度", effortLabel)
-                    SettingsValueRow("审批", permissionLabel)
-                    SettingsValueRow("Web 搜索", "自动")
+                    SettingsValueRow(strings.model, modelLabel)
+                    SettingsValueRow(strings.reasoning, effortLabel)
+                    SettingsValueRow(strings.permissions, permissionLabel)
+                    SettingsValueRow(strings.webSearch, strings.automatic)
                 }
                 "appearance" -> {
-                    SettingsValueRow("主题", "跟随系统")
-                    SettingsValueRow("语言", languageLabel(language))
-                    SettingsValueRow("界面缩放", "默认")
+                    SettingsValueRow(strings.theme, strings.system)
+                    SettingsValueRow(strings.language, strings.languageLabel(language))
+                    SettingsValueRow(strings.uiScale, strings.default)
                 }
                 else -> {
                     settingsReadonlyRows(page).forEach { (label, value) ->
@@ -1108,36 +1113,6 @@ private fun parentPath(path: String): String {
     if (trimmed.isEmpty()) return "/"
     val idx = trimmed.lastIndexOf('/')
     return if (idx <= 0) "/" else trimmed.substring(0, idx)
-}
-
-/** i18n.js 的设置页标题 */
-private fun settingsPageTitle(page: String): String = when (page) {
-    "general-settings" -> "通用"
-    "appearance" -> "外观"
-    "agent" -> "配置"
-    "profile" -> "个人资料"
-    "keyboard-shortcuts" -> "键盘快捷键"
-    "usage" -> "用量"
-    "notifications" -> "通知"
-    "plugins-settings" -> "插件"
-    "skills-settings" -> "技能"
-    "browser-use" -> "浏览器"
-    "computer-use" -> "电脑操作"
-    "connections" -> "连接"
-    "cloud-settings" -> "云端偏好设置"
-    "cloud-environments" -> "云端环境"
-    "code-review" -> "代码审阅"
-    "git-settings" -> "Git"
-    "hooks-settings" -> "钩子"
-    "worktrees" -> "工作树"
-    "data-controls" -> "已归档的对话"
-    else -> "设置"
-}
-
-private fun languageLabel(language: String): String = when (language) {
-    "zh-CN" -> "简体中文"
-    "en" -> "English"
-    else -> "跟随系统"
 }
 
 private fun settingsReadonlyRows(page: String): List<Pair<String, String>> = when (page) {

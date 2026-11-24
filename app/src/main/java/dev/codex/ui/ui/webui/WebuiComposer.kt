@@ -120,6 +120,7 @@ fun WebuiComposer(
     onSlashCommand: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    val strings = LocalWebuiStrings.current
     // 一次只开一个菜单（web 上 permission/model 也互斥）
     var openMenu by remember { mutableStateOf(ComposerMenu.None) }
 
@@ -141,10 +142,15 @@ fun WebuiComposer(
     val currentModel = models.firstOrNull { it.label == modelLabel }
     val effortOptions = currentModel?.efforts?.takeIf { it.isNotEmpty() }
         ?: listOf("low", "high", "max")
-    val visiblePermissionModes = remember(autoReviewVisible, fullAccessVisible) {
+    val visiblePermissionModes = remember(autoReviewVisible, fullAccessVisible, strings) {
         PermissionModes.filter { mode ->
             (mode.id != "guardian-approvals" || autoReviewVisible) &&
                 (mode.id != "full-access" || fullAccessVisible)
+        }.map { mode ->
+            mode.copy(
+                label = strings.permissionLabel(mode.id),
+                description = strings.permissionDescription(mode.id),
+            )
         }
     }
 
@@ -285,7 +291,7 @@ fun WebuiComposer(
                     // .permission-picker
                     PermissionPicker(
                         open = openMenu == ComposerMenu.Permission,
-                        label = if (compact) "" else permissionLabel.ifBlank { "请求审批" },
+                        label = if (compact) "" else permissionLabel.ifBlank { strings.requestApproval },
                         current = permission,
                         modes = visiblePermissionModes,
                         width = permissionMenuWidth,
@@ -555,10 +561,10 @@ private fun ModelPicker(
                 ) {
                     Column(Modifier.verticalScroll(rememberScrollState())) {
                         // ---------- Reasoning ----------
-                        MenuTitle("思考强度")
+                        MenuTitle(strings.reasoning)
                         effortOptions.forEach { value ->
                             ModelOptionRow(
-                                title = reasoningLabel(value),
+                                title = strings.reasoningLabel(value),
                                 selected = value == effort,
                                 onClick = {
                                     onDismiss()
@@ -570,7 +576,7 @@ private fun ModelPicker(
                         MenuSeparator()
 
                         // ---------- Permission ----------
-                        MenuTitle("权限")
+                        MenuTitle(strings.permissions)
                         permissionModes.forEach { mode ->
                             ModelOptionRow(
                                 title = mode.label,
@@ -585,7 +591,7 @@ private fun ModelPicker(
                         MenuSeparator()
 
                         // ---------- Model ----------
-                        MenuTitle("模型")
+                        MenuTitle(strings.model)
                         models.forEach { model ->
                             ModelOptionRow(
                                 title = model.label,
@@ -815,15 +821,3 @@ private val PermissionModes = listOf(
     ),
 )
 
-/** app.js reasoningLabels + i18n.js。 */
-private fun reasoningLabel(value: String): String = when (value.lowercase()) {
-    "none" -> "无"
-    "minimal" -> "最低"
-    "low" -> "低"
-    "medium" -> "中"
-    "high" -> "高"
-    "xhigh" -> "极高"
-    "max" -> "最大"
-    "ultra" -> "超高"
-    else -> value
-}

@@ -1444,6 +1444,126 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun compactThread() {
+        val threadId = _state.value.threadId ?: run {
+            update { it.copy(error = "请先打开一个任务再压缩上下文") }
+            return
+        }
+        val key = "compact-${++localSeq}"
+        update {
+            it.copy(
+                blocks = it.blocks + Block.Tool(
+                    key = key,
+                    title = "压缩上下文",
+                    detail = threadId,
+                    status = "running",
+                    output = null,
+                )
+            )
+        }
+        viewModelScope.launch {
+            runCatching {
+                client.call(
+                    "thread/compact/start",
+                    buildJsonObject { put("threadId", threadId) },
+                    120_000,
+                )
+            }.onSuccess {
+                mutate(key) {
+                    if (it is Block.Tool) {
+                        it.copy(status = "completed", output = "上下文压缩完成")
+                    } else {
+                        it
+                    }
+                }
+            }.onFailure { error ->
+                mutate(key) {
+                    if (it is Block.Tool) {
+                        it.copy(status = "failed", output = error.message ?: "上下文压缩失败")
+                    } else {
+                        it
+                    }
+                }
+            }
+        }
+    }
+
+    fun showMcpStatus() {
+        val threadId = _state.value.threadId
+        val key = "mcp-status-${++localSeq}"
+        update {
+            it.copy(
+                blocks = it.blocks + Block.Tool(
+                    key = key,
+                    title = "MCP 状态",
+                    detail = "",
+                    status = "running",
+                    output = null,
+                )
+            )
+        }
+        viewModelScope.launch {
+            runCatching {
+                client.call(
+                    "mcpServerStatus/list",
+                    buildJsonObject {
+                        threadId?.let { put("threadId", it) }
+                        put("limit", 50)
+                        put("detail", "toolsAndAuthOnly")
+                    },
+                    30_000,
+                )
+            }.onSuccess { result ->
+                val servers = result["data"] as? JsonArray
+                val summary = servers
+                    ?.mapNotNull { it as? JsonObject }
+                    ?.joinToString("\n") { server ->
+                        val name = server.str("name") ?: "MCP"
+                        val auth = server["authStatus"]?.toString() ?: "unknown"
+                        val runtime = server["runtimeStatus"]?.toString() ?: "unknown"
+                        "$name · auth=$auth · runtime=$runtime"
+                    }
+                    .orEmpty()
+                    .ifBlank { "没有配置 MCP server" }
+                mutate(key) {
+                    if (it is Block.Tool) {
+                        it.copy(
+                            detail = "${servers?.size ?: 0} 个 server",
+                            status = "completed",
+                            output = summary,
+                        )
+                    } else {
+                        it
+                    }
+                }
+            }.onFailure { error ->
+                mutate(key) {
+                    if (it is Block.Tool) {
+                        it.copy(status = "failed", output = error.message ?: "读取 MCP 状态失败")
+                    } else {
+                        it
+                    }
+                }
+            }
+        }
+    }
+
+    fun showTaskStatus() {
+        val thread = _state.value.threadId
+        if (thread == null) {
+            update { it.copy(error = "当前没有活动任务") }
+            return
+        }
+        val details = buildString {
+            append("任务 ID：").append(thread)
+            _state.value.usage?.let { append("\n").append(it) }
+            _state.value.usagePercent?.let {
+                append("\n上下文：").append((it * 100).toInt()).append('%')
+            }
+        }
+        update { it.copy(error = details) }
+    }
+
     fun chooseModel(model: ModelInfo) {
         val effort = model.defaultEffort ?: model.efforts.firstOrNull()
         preferences.edit()

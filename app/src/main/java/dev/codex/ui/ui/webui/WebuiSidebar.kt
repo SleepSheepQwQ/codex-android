@@ -96,6 +96,7 @@ fun WebuiSidebar(
     onLogout: () -> Unit = {},
     onAction: (String) -> Unit = {},
 ) {
+    val strings = LocalWebuiStrings.current
     var searchOpen by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var accountOpen by remember { mutableStateOf(false) }
@@ -171,7 +172,7 @@ fun WebuiSidebar(
                             .size(32.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .semantics {
-                                contentDescription = if (searchOpen) "关闭搜索" else "搜索对话"
+                                contentDescription = if (searchOpen) strings.closeSearch else strings.searchChats
                                 role = Role.Button
                             }
                             .clickable(role = Role.Button) {
@@ -224,7 +225,7 @@ fun WebuiSidebar(
                                 cursorBrush = SolidColor(Tokens.Text),
                                 decorationBox = { inner ->
                                     if (query.isEmpty()) {
-                                        Text("搜索对话", color = Tokens.TextAppTertiary, fontSize = 14.sp)
+                                        Text(strings.searchChats, color = Tokens.TextAppTertiary, fontSize = 14.sp)
                                     }
                                     inner()
                                 },
@@ -236,7 +237,7 @@ fun WebuiSidebar(
                                 .size(28.dp)
                                 .clip(RoundedCornerShape(8.dp))
                                 .semantics {
-                                    contentDescription = "关闭搜索"
+                                    contentDescription = strings.closeSearch
                                     role = Role.Button
                                 }
                                 .clickable(role = Role.Button) {
@@ -262,7 +263,7 @@ fun WebuiSidebar(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     WebuiIcon(Svg.plus, Tokens.Text, 16.dp)
-                    Text("新对话", color = Tokens.Text, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                    Text(strings.newChat, color = Tokens.Text, fontSize = 14.sp, modifier = Modifier.weight(1f))
                     Text("⌘K", color = Tokens.Faint, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
                 }
             }
@@ -285,7 +286,7 @@ fun WebuiSidebar(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     WebuiIcon(Svg.folderOpen, Tokens.Muted, 16.dp)
-                    Text("项目", color = Tokens.Text, fontSize = 13.sp)
+                    Text(strings.projects, color = Tokens.Text, fontSize = 13.sp)
                 }
 
                 Spacer(Modifier.height(4.dp))
@@ -295,9 +296,9 @@ fun WebuiSidebar(
                     // .list-state{padding:24px 12px;color:faint;text-align:center}
                     Text(
                         when {
-                            query.isNotBlank() -> "没有匹配的对话"
-                            connected -> "没有对话"
-                            else -> "正在连接 Codex…"
+                            query.isNotBlank() -> strings.noMatchingChats
+                            connected -> strings.noChats
+                            else -> strings.connecting
                         },
                         color = Tokens.Faint,
                         fontSize = 13.sp,
@@ -319,7 +320,7 @@ fun WebuiSidebar(
                                 (expandedProjects[key] ?: (active || key == currentKey))
                             item(key = "proj-" + key) {
                                 ProjectRow(
-                                    name = projectName(key),
+                                    name = projectName(key, strings.tasks),
                                     expanded = expanded,
                                     onToggle = {
                                         val next = !expanded
@@ -390,7 +391,7 @@ fun WebuiSidebar(
                                 .size(32.dp)
                                 .clip(RoundedCornerShape(10.dp))
                                 .semantics {
-                                    contentDescription = "帮助"
+                                    contentDescription = strings.help
                                     role = Role.Button
                                 }
                                 .clickable(role = Role.Button) {
@@ -427,19 +428,22 @@ fun WebuiSidebar(
                                 Column {
                                     Text(accountName, color = Tokens.Text, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                                     Text(
-                                        accountPlan.ifBlank { "Local workspace" },
+                                        accountPlan.ifBlank { strings.localWorkspace },
                                         color = Tokens.TextAppTertiary,
                                         fontSize = 10.sp,
                                     )
                                 }
                             }
                             AccountSeparator()
-                            AccountRow(Svg.search, "个人资料") { accountOpen = false; onSettings() }
-                            AccountRow(Svg.info, "用量") { accountOpen = false; onUsage() }
-                            AccountRow(Svg.wrench, "设置") { accountOpen = false; onSettings() }
-                            AccountRow(Svg.command, "键盘快捷键") {
+                            AccountRow(Svg.search, strings.profile) { accountOpen = false; onSettings() }
+                            AccountRow(Svg.info, strings.usage) { accountOpen = false; onUsage() }
+                            AccountRow(Svg.wrench, strings.settings) { accountOpen = false; onSettings() }
+                            AccountRow(Svg.command, strings.keyboardShortcuts) {
                                 accountOpen = false
-                                onAction("外接键盘：Ctrl/⌘+K 新对话，Ctrl/⌘+B 侧栏，Ctrl/⌘+J 底栏")
+                                onAction(strings.tr(
+                                    "外接键盘：Ctrl/⌘+K 新对话，Ctrl/⌘+B 侧栏，Ctrl/⌘+J 底栏",
+                                    "Keyboard: Ctrl/⌘+K new task, Ctrl/⌘+B sidebar, Ctrl/⌘+J bottom panel",
+                                ))
                             }
                             AccountSeparator()
                             // .account-menu-status{height:28px;gap:8px;padding:0 8px;font-size:10px}
@@ -454,11 +458,11 @@ fun WebuiSidebar(
                                         CircleShape,
                                     )
                                 )
-                                Text(if (connected) "已连接" else statusText, color = Tokens.TextAppTertiary, fontSize = 10.sp)
+                                Text(if (connected) strings.connected else statusText, color = Tokens.TextAppTertiary, fontSize = 10.sp)
                             }
                             if (accountCanLogout) {
                                 AccountSeparator()
-                                AccountRow(Svg.x, "退出登录") {
+                                AccountRow(Svg.x, strings.logout) {
                                     accountOpen = false
                                     onLogout()
                                 }
@@ -475,12 +479,18 @@ fun WebuiSidebar(
                                 .background(Tokens.Panel)
                                 .padding(6.dp)
                         ) {
-                            AccountRow(Svg.wrench, "设置") { helpOpen = false; onSettings() }
-                            AccountRow(Svg.command, "键盘快捷键") {
+                            AccountRow(Svg.wrench, strings.settings) { helpOpen = false; onSettings() }
+                            AccountRow(Svg.command, strings.keyboardShortcuts) {
                                 helpOpen = false
-                                onAction("外接键盘：Ctrl/⌘+K 新对话，Ctrl/⌘+B 侧栏，Ctrl/⌘+J 底栏")
+                                onAction(strings.tr(
+                                    "外接键盘：Ctrl/⌘+K 新对话，Ctrl/⌘+B 侧栏，Ctrl/⌘+J 底栏",
+                                    "Keyboard: Ctrl/⌘+K new task, Ctrl/⌘+B sidebar, Ctrl/⌘+J bottom panel",
+                                ))
                             }
-                            AccountRow(Svg.circleHelp, "帮助") { helpOpen = false; onAction("帮助文档见 codex-webui 仓库") }
+                            AccountRow(Svg.circleHelp, strings.help) {
+                                helpOpen = false
+                                onAction(strings.tr("帮助文档见 codex-webui 仓库", "See the codex-webui repository for help"))
+                            }
                         }
                     }
                 }
@@ -490,9 +500,12 @@ fun WebuiSidebar(
         pendingDelete?.let { thread ->
             AlertDialog(
                 onDismissRequest = { pendingDelete = null },
-                title = { Text("删除对话？") },
+                title = { Text(strings.deleteChat) },
                 text = {
-                    Text("“${thread.title}”及其子任务将被永久删除。")
+                    Text(strings.tr(
+                        "“${thread.title}”及其子任务将被永久删除。",
+                        "\"${thread.title}\" and its side tasks will be permanently deleted.",
+                    ))
                 },
                 confirmButton = {
                     TextButton(
@@ -501,12 +514,12 @@ fun WebuiSidebar(
                             onDeleteThread(thread.id)
                         }
                     ) {
-                        Text("删除")
+                        Text(strings.delete)
                     }
                 },
                 dismissButton = {
                     TextButton(onClick = { pendingDelete = null }) {
-                        Text("取消")
+                        Text(strings.cancel)
                     }
                 },
             )
@@ -595,8 +608,8 @@ private fun projectKey(cwd: String?): String {
     return cwd?.trimEnd('/')?.ifBlank { null } ?: "__tasks__"
 }
 
-private fun projectName(key: String): String =
-    if (key == "__tasks__") "任务" else key.substringAfterLast('/').ifBlank { key }
+private fun projectName(key: String, tasksLabel: String): String =
+    if (key == "__tasks__") tasksLabel else key.substringAfterLast('/').ifBlank { key }
 
 /** .sidebar-project-row{height:30px;gap:8px;padding:0 8px;border-radius:10px;font-size:14px} */
 @Composable

@@ -136,6 +136,7 @@ fun WebuiConversation(
     onDecision: (RequestId, String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
+    val strings = LocalWebuiStrings.current
     val turns = remember(blocks) { buildTurns(blocks) }
     val listState = rememberLazyListState()
 
@@ -147,7 +148,7 @@ fun WebuiConversation(
         // .empty-state{height:100%;place-items:center} h1{22px;610;line-height:1.2}
         Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(
-                "我能帮你做些什么？",
+                strings.emptyConversation,
                 color = Tokens.TextStrong,
                 fontSize = 22.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -202,7 +203,7 @@ private fun TurnView(turn: TurnGroups, cwd: String, onDecision: (RequestId, Stri
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Box(Modifier.fillMaxWidth().height(1.dp).divider(Tokens.BorderStrong))
-                    Text("处理过程", color = Tokens.TextSecondary, fontSize = 13.sp, lineHeight = 20.sp)
+                    Text(LocalWebuiStrings.current.processing, color = Tokens.TextSecondary, fontSize = 13.sp, lineHeight = 20.sp)
                 }
             }
 
@@ -298,7 +299,7 @@ private fun ReasoningRow(block: Block.Think, cwd: String) {
             }
             Spacer(Modifier.width(7.dp))
             Text(
-                if (block.streaming) "思考中" else "思考过程",
+                if (block.streaming) LocalWebuiStrings.current.thinking else LocalWebuiStrings.current.thinkingProcess,
                 color = if (block.streaming) Tokens.Text else Tokens.TextSecondary,
                 fontSize = 11.sp,
                 lineHeight = 18.sp,
@@ -324,7 +325,7 @@ private fun ReasoningRow(block: Block.Think, cwd: String) {
             ) {
                 if (text.isBlank()) {
                     Text(
-                        "正在生成推理…",
+                        LocalWebuiStrings.current.generatingReasoning,
                         color = Tokens.Faint,
                         fontSize = 12.sp,
                         lineHeight = 19.sp,
@@ -367,9 +368,9 @@ private fun MediaRow(block: Block.Media, cwd: String) {
             ) {
                 Text(
                     if (block.status.lowercase() in setOf("running", "inprogress", "generating")) {
-                        "正在生成图片…"
+                        LocalWebuiStrings.current.generatingImage
                     } else {
-                        "正在读取图片…"
+                        LocalWebuiStrings.current.readingImage
                     },
                     color = Tokens.Faint,
                     fontSize = 12.sp,
@@ -542,7 +543,7 @@ private fun CommandShell(command: String, output: String, failed: Boolean) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                if (failed) "失败" else "成功",
+                if (failed) LocalWebuiStrings.current.failed else LocalWebuiStrings.current.success,
                 color = Tokens.Faint,
                 fontSize = 13.sp,
                 lineHeight = 20.sp,
@@ -795,7 +796,7 @@ private fun ReviewDiffBody(review: ReviewDiff) {
                 modifier = Modifier.weight(1f),
             )
             Text(
-                if (wrap) "不换行" else "自动换行",
+                if (wrap) LocalWebuiStrings.current.noWrap else LocalWebuiStrings.current.autoWrap,
                 color = Tokens.TextSecondary,
                 fontSize = 10.sp,
                 modifier = Modifier.clickable { wrap = !wrap }.padding(4.dp),
@@ -937,7 +938,7 @@ private data class ApprovalView(
     val leadingDecision: String = "applyNetworkPolicyAmendment",
 )
 
-private fun approvalView(block: Block.Ask): ApprovalView {
+private fun approvalView(block: Block.Ask, strings: WebuiStrings): ApprovalView {
     val p = block.params
     val reason = p.str("reason")?.takeIf { it.isNotBlank() }
     val tool = p.str("tool")?.takeIf { it.isNotBlank() }
@@ -947,39 +948,63 @@ private fun approvalView(block: Block.Ask): ApprovalView {
         method.endsWith("fileChange/requestApproval") -> {
             val count = p.int("fileCount") ?: 1
             ApprovalView(
-                identity = "Codex 请求编辑",
+                identity = strings.tr("Codex 请求编辑", "Codex requests an edit"),
                 icon = Svg.fileDiff,
-                title = if (count == 1) "允许 Codex 编辑这个文件？" else "允许 Codex 编辑这 $count 个文件？",
+                title = if (count == 1) {
+                    strings.tr("允许 Codex 编辑这个文件？", "Allow Codex to edit this file?")
+                } else {
+                    strings.tr("允许 Codex 编辑这 $count 个文件？", "Allow Codex to edit these $count files?")
+                },
                 subtitle = p.str("grantRoot")?.takeIf { it.isNotBlank() } ?: tool,
                 reason = reason,
-                scoped = if (p.hasDecision("acceptForSession")) "允许所有编辑" else null,
+                primary = strings.tr("允许一次", "Allow once"),
+                deny = strings.tr("拒绝", "Deny"),
+                scoped = if (p.hasDecision("acceptForSession")) {
+                    strings.tr("允许所有编辑", "Allow all edits")
+                } else {
+                    null
+                },
                 scopedDecision = "acceptForSession",
             )
         }
 
         method.endsWith("permissions/requestApproval") -> ApprovalView(
-            identity = "Codex 请求权限",
+            identity = strings.tr("Codex 请求权限", "Codex requests permissions"),
             icon = Svg.shield,
-            title = "允许 Codex 使用这些权限？",
+            title = strings.tr("允许 Codex 使用这些权限？", "Allow Codex to use these permissions?"),
             subtitle = reason ?: tool,
+            primary = strings.tr("允许一次", "Allow once"),
+            deny = strings.tr("拒绝", "Deny"),
             permissions = permissionRows(p.obj("permissions")),
-            scoped = "允许本次会话",
+            scoped = strings.tr("允许本次会话", "Allow for this session"),
             scopedDecision = "acceptForSession",
         )
 
         else -> {
             val host = networkHost(p)
             ApprovalView(
-                identity = "Codex 请求执行",
+                identity = strings.tr("Codex 请求执行", "Codex requests execution"),
                 icon = if (host != null) Svg.shield else Svg.terminal,
-                title = if (host != null) "允许 Codex 连接到 $host？" else "允许 Codex 运行这条命令？",
-                subtitle = if (host != null) "$host 不在当前网络白名单中" else (p.str("cwd")?.takeIf { it.isNotBlank() } ?: tool),
+                title = if (host != null) {
+                    strings.tr("允许 Codex 连接到 $host？", "Allow Codex to connect to $host?")
+                } else {
+                    strings.tr("允许 Codex 运行这条命令？", "Allow Codex to run this command?")
+                },
+                subtitle = if (host != null) {
+                    strings.tr("$host 不在当前网络白名单中", "$host is not in the current network allowlist")
+                } else {
+                    p.str("cwd")?.takeIf { it.isNotBlank() } ?: tool
+                },
                 reason = reason,
                 command = commandText(p) ?: tool,
+                primary = strings.tr("允许一次", "Allow once"),
+                deny = strings.tr("拒绝", "Deny"),
                 scoped = when {
                     p["proposedExecpolicyAmendment"] is JsonArray &&
-                        p.hasDecision("acceptWithExecpolicyAmendment") -> "允许类似命令"
-                    p.hasDecision("acceptForSession") -> "允许本次会话"
+                        p.hasDecision("acceptWithExecpolicyAmendment") ->
+                            strings.tr("允许类似命令", "Allow similar commands")
+                    p.hasDecision("acceptForSession") ->
+                        strings.tr("允许本次会话", "Allow for this session")
                     else -> null
                 },
                 scopedDecision = if (
@@ -995,7 +1020,7 @@ private fun approvalView(block: Block.Ask): ApprovalView {
                     p["proposedNetworkPolicyAmendments"] is JsonArray &&
                     p.hasDecision("applyNetworkPolicyAmendment")
                 ) {
-                    "始终允许 $host"
+                    strings.tr("始终允许 $host", "Always allow $host")
                 } else {
                     null
                 },
@@ -1009,8 +1034,9 @@ private fun approvalView(block: Block.Ask): ApprovalView {
 @Composable
 private fun ApprovalCard(block: Block.Ask, onDecision: (RequestId, String) -> Unit) {
     if (block.done) return
+    val strings = LocalWebuiStrings.current
     var menuOpen by remember(block.key) { mutableStateOf(false) }
-    val view = remember(block.key, block.params) { approvalView(block) }
+    val view = remember(block.key, block.params, strings) { approvalView(block, strings) }
 
     Column(
         Modifier
@@ -1062,7 +1088,7 @@ private fun ApprovalCard(block: Block.Ask, onDecision: (RequestId, String) -> Un
                     Modifier.padding(top = 2.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Text("原因", color = Tokens.Faint, fontSize = 10.sp)
+                    Text(LocalWebuiStrings.current.reviewReason, color = Tokens.Faint, fontSize = 10.sp)
                     Text(it, color = Tokens.Muted, fontSize = 11.5.sp, lineHeight = 17.sp)
                 }
             }

@@ -1,0 +1,172 @@
+package dev.codex.ui.ui.webui
+
+import androidx.compose.runtime.staticCompositionLocalOf
+import java.util.Locale
+
+/** Minimal runtime strings for the user-selectable system / zh / en modes. */
+internal class WebuiStrings(private val english: Boolean) {
+    fun tr(zh: String, en: String): String = if (english) en else zh
+
+    val newTask: String get() = tr("新任务", "New task")
+    val newChat: String get() = tr("新对话", "New chat")
+    val projects: String get() = tr("项目", "Projects")
+    val tasks: String get() = tr("任务", "Tasks")
+    val searchChats: String get() = tr("搜索对话", "Search chats")
+    val closeSearch: String get() = tr("关闭搜索", "Close search")
+    val noMatchingChats: String get() = tr("没有匹配的对话", "No matching chats")
+    val noChats: String get() = tr("没有对话", "No chats")
+    val connecting: String get() = tr("正在连接 Codex…", "Connecting to Codex…")
+    val profile: String get() = tr("个人资料", "Profile")
+    val usage: String get() = tr("用量", "Usage")
+    val settings: String get() = tr("设置", "Settings")
+    val keyboardShortcuts: String get() = tr("键盘快捷键", "Keyboard shortcuts")
+    val help: String get() = tr("帮助", "Help")
+    val logout: String get() = tr("退出登录", "Log out")
+    val connected: String get() = tr("已连接", "Connected")
+    val localWorkspace: String get() = tr("本地工作区", "Local workspace")
+    val deleteChat: String get() = tr("删除对话？", "Delete chat?")
+    val delete: String get() = tr("删除", "Delete")
+    val cancel: String get() = tr("取消", "Cancel")
+    val emptyConversation: String get() = tr("我能帮你做些什么？", "What can I help you with?")
+    val processing: String get() = tr("处理过程", "Worked for")
+    val thinking: String get() = tr("思考中", "Thinking")
+    val thinkingProcess: String get() = tr("思考过程", "Thought process")
+    val generatingReasoning: String get() = tr("正在生成推理…", "Generating reasoning…")
+    val generatingImage: String get() = tr("正在生成图片…", "Generating image…")
+    val readingImage: String get() = tr("正在读取图片…", "Loading image…")
+    val success: String get() = tr("成功", "Success")
+    val failed: String get() = tr("失败", "Failed")
+    val autoWrap: String get() = tr("自动换行", "Wrap")
+    val noWrap: String get() = tr("不换行", "No wrap")
+    val reviewReason: String get() = tr("原因", "Reason")
+    val plannerPrompt: String get() = tr("描述你希望 Codex 规划的任务", "Describe what you want Codex to plan")
+    val composerPrompt: String get() = tr("交给 Codex 处理", "Do anything")
+    val planMode: String get() = tr("Plan mode", "Plan mode")
+    val reasoning: String get() = tr("思考强度", "Reasoning")
+    val permissions: String get() = tr("权限", "Permissions")
+    val model: String get() = tr("模型", "Model")
+    val requestApproval: String get() = tr("请求审批", "Ask for approval")
+    val approveForMe: String get() = tr("代我审批", "Approve for me")
+    val fullAccess: String get() = tr("完全访问权限", "Full access")
+    val backToApp: String get() = tr("返回应用", "Back to app")
+    val searchSettings: String get() = tr("搜索设置", "Search settings")
+    val noMatchingSettings: String get() = tr("没有匹配的设置", "No matching settings")
+    val general: String get() = tr("通用", "General")
+    val appearance: String get() = tr("外观", "Appearance")
+    val configuration: String get() = tr("配置", "Configuration")
+    val account: String get() = tr("账号", "Account")
+    val username: String get() = tr("用户名", "Username")
+    val avatar: String get() = tr("头像", "Avatar")
+    val plan: String get() = tr("方案", "Plan")
+    val endpoint: String get() = tr("端点", "Endpoint")
+    val refreshAccount: String get() = tr("刷新账户", "Refresh account")
+    val sessionStorage: String get() = tr("会话存储", "Session storage")
+    val location: String get() = tr("位置", "Location")
+    val session: String get() = tr("会话", "Session")
+    val send: String get() = tr("发送", "Send")
+    val newline: String get() = tr("换行", "New line")
+    val stop: String get() = tr("停止", "Stop")
+    val panels: String get() = tr("面板", "Panels")
+    val toggleSidebar: String get() = tr("切换侧栏", "Toggle sidebar")
+    val toggleTerminal: String get() = tr("切换终端", "Toggle terminal")
+    val permissionSection: String get() = tr("权限", "Permissions")
+    val showFullAccess: String get() = tr("在 Composer 中显示完全访问", "Show Full access in the composer")
+    val showAutoReview: String get() = tr("在 Composer 中显示“代我审批”", "Show Approve for me in the composer")
+    val currentPermission: String get() = tr("当前审批模式", "Current approval mode")
+    val currentProject: String get() = tr("当前项目", "Current project")
+    val notifications: String get() = tr("通知", "Notifications")
+    val taskNotifications: String get() = tr("任务通知", "Task notifications")
+    val notifyOnComplete: String get() = tr("任务完成时发送系统通知", "Notify when a task completes")
+    val language: String get() = tr("语言", "Language")
+    val interfaceLanguage: String get() = tr("界面语言", "Interface language")
+    val followSystem: String get() = tr("跟随系统", "System default")
+    val simplifiedChinese: String get() = tr("简体中文", "Simplified Chinese")
+    val englishLabel: String get() = "English"
+    val theme: String get() = tr("主题", "Theme")
+    val system: String get() = tr("跟随系统", "System")
+    val uiScale: String get() = tr("界面缩放", "Interface scale")
+    val default: String get() = tr("默认", "Default")
+    val webSearch: String get() = tr("Web 搜索", "Web search")
+    val automatic: String get() = tr("自动", "Automatic")
+
+    fun permissionLabel(id: String): String = when (id) {
+        "guardian-approvals" -> approveForMe
+        "full-access" -> fullAccess
+        else -> requestApproval
+    }
+
+    fun permissionDescription(id: String): String = when (id) {
+        "guardian-approvals" -> tr(
+            "仅在检测到可能不安全的操作时请求许可",
+            "Only ask when an action appears potentially unsafe",
+        )
+        "full-access" -> tr(
+            "所有文件、命令与网络操作完全放行",
+            "Allow all file, command and network operations",
+        )
+        else -> tr(
+            "编辑工作区外的文件或使用互联网前始终请求许可",
+            "Always ask before editing outside the workspace or using the network",
+        )
+    }
+
+    fun reasoningLabel(value: String): String = when (value.lowercase()) {
+        "none" -> tr("无", "None")
+        "minimal" -> tr("最低", "Minimal")
+        "low" -> tr("低", "Low")
+        "medium" -> tr("中", "Medium")
+        "high" -> tr("高", "High")
+        "xhigh" -> tr("极高", "Extra high")
+        "max" -> tr("最大", "Max")
+        "ultra" -> tr("超高", "Ultra")
+        else -> value
+    }
+
+    fun settingsTitle(page: String): String = when (page) {
+        "general-settings" -> general
+        "appearance" -> appearance
+        "agent" -> configuration
+        "profile" -> profile
+        "keyboard-shortcuts" -> keyboardShortcuts
+        "usage" -> usage
+        "notifications" -> notifications
+        "plugins-settings" -> tr("插件", "Plugins")
+        "skills-settings" -> tr("技能", "Skills")
+        "browser-use" -> tr("浏览器", "Browser")
+        "computer-use" -> tr("电脑操作", "Computer use")
+        "connections" -> tr("连接", "Connections")
+        "cloud-settings" -> tr("云端偏好设置", "Cloud preferences")
+        "cloud-environments" -> tr("云端环境", "Cloud environments")
+        "code-review" -> tr("代码审阅", "Code review")
+        "git-settings" -> "Git"
+        "hooks-settings" -> tr("钩子", "Hooks")
+        "worktrees" -> tr("工作树", "Worktrees")
+        "data-controls" -> tr("已归档的对话", "Archived chats")
+        else -> settings
+    }
+
+    fun settingsGroup(title: String): String = when (title) {
+        "个人" -> tr("个人", "Personal")
+        "集成" -> tr("集成", "Integrations")
+        "编程" -> tr("编程", "Development")
+        "已归档" -> tr("已归档", "Archived")
+        else -> title
+    }
+
+    fun languageLabel(value: String): String = when (value) {
+        "zh-CN" -> simplifiedChinese
+        "en" -> englishLabel
+        else -> followSystem
+    }
+}
+
+internal fun webuiStrings(setting: String): WebuiStrings {
+    val english = when (setting) {
+        "en" -> true
+        "zh-CN" -> false
+        else -> !Locale.getDefault().language.startsWith("zh")
+    }
+    return WebuiStrings(english)
+}
+
+internal val LocalWebuiStrings = staticCompositionLocalOf { webuiStrings("zh-CN") }

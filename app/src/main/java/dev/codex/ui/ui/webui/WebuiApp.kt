@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -104,6 +105,9 @@ fun WebuiApp(
     onSend: () -> Unit,
     onStop: () -> Unit,
     onNewTask: () -> Unit,
+    onCompact: () -> Unit = {},
+    onMcpStatus: () -> Unit = {},
+    onTaskStatus: () -> Unit = {},
     onPickModel: (ModelInfo) -> Unit,
     onPickEffort: (String) -> Unit,
     onPickPermission: (String) -> Unit,
@@ -156,6 +160,7 @@ fun WebuiApp(
     var language by remember {
         mutableStateOf(preferences.getString("language", "system") ?: "system")
     }
+    val strings = remember(language) { webuiStrings(language) }
     var wasBusy by remember { mutableStateOf(false) }
     var appVisible by remember { mutableStateOf(true) }
     val reviewDiff = remember(blocks) {
@@ -282,7 +287,10 @@ fun WebuiApp(
     }
 
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) toastText = "已选择：${uri.lastPathSegment ?: uri}"
+        if (uri != null) {
+            val name = uri.lastPathSegment ?: uri.toString()
+            toastText = strings.tr("已选择：$name", "Selected: $name")
+        }
     }
     // 语音输入走系统识别界面（RecognizerIntent），不申请 RECORD_AUDIO
     val voicePicker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -292,8 +300,9 @@ fun WebuiApp(
             ?.let { spoken -> onInput(if (input.isBlank()) spoken else input + " " + spoken) }
     }
 
-    Box(
-        Modifier
+    CompositionLocalProvider(LocalWebuiStrings provides strings) {
+        Box(
+            Modifier
             .fillMaxSize()
             .background(Tokens.Bg)
             .onPreviewKeyEvent { event ->
@@ -321,7 +330,7 @@ fun WebuiApp(
                     false
                 }
             },
-    ) {
+        ) {
         Column(Modifier.fillMaxSize()) {
             // ---------- .topbar { height:46px; grid-template-columns: minmax(0,1fr) auto } ----------
             Row(
@@ -340,7 +349,7 @@ fun WebuiApp(
                         .padding(start = 14.dp, end = 18.dp)
                 ) {
                     Text(
-                        threadTitle,
+                        if (currentThreadId == null) strings.newTask else threadTitle,
                         color = Tokens.Text,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -429,11 +438,11 @@ fun WebuiApp(
                 WebuiComposer(
                     input = input,
                     onInput = onInput,
-                    placeholder = if (planMode) "描述你希望 Codex 规划的任务" else "交给 Codex 处理",
+                    placeholder = if (planMode) strings.plannerPrompt else strings.composerPrompt,
                     busy = busy,
                     modelLabel = modelLabel,
                     effortLabel = effortLabel,
-                    permissionLabel = if (planMode) "Plan mode" else permissionLabel,
+                    permissionLabel = if (planMode) strings.planMode else strings.permissionLabel(permission),
                     models = models,
                     permission = permission,
                     effort = effort,
@@ -444,9 +453,9 @@ fun WebuiApp(
                     onPickPermission = { id ->
                         when {
                             id == "guardian-approvals" && !autoReviewEnabled ->
-                                toastText = "“代我审批”已在设置中隐藏"
+                                toastText = strings.tr("“代我审批”已在设置中隐藏", "Approve for me is hidden in Settings")
                             id == "full-access" && !fullAccessEnabled ->
-                                toastText = "“完全访问权限”已在设置中隐藏"
+                                toastText = strings.tr("“完全访问权限”已在设置中隐藏", "Full access is hidden in Settings")
                             else -> onPickPermission(id)
                         }
                     },
@@ -459,14 +468,23 @@ fun WebuiApp(
                     onProject = { folderOpen = true },
                     onSlashCommand = { command ->
                         toastText = when (command) {
-                            "status" -> currentThreadId?.let { "任务 ID：$it" } ?: "当前没有活动任务"
+                            "status" -> {
+                                onTaskStatus()
+                                null
+                            }
                             "plan" -> {
                                 planMode = !planMode
-                                if (planMode) "已开启 Plan mode" else "已关闭 Plan mode"
+                                if (planMode) strings.tr("已开启 Plan mode", "Plan mode on") else strings.tr("已关闭 Plan mode", "Plan mode off")
                             }
-                            "mcp" -> "MCP 状态需要桌面端状态接口"
-                            "compact" -> "上下文压缩需要 Codex 命令桥接"
-                            else -> "命令 /$command 暂不可用"
+                            "mcp" -> {
+                                onMcpStatus()
+                                strings.tr("正在读取 MCP 状态…", "Loading MCP status…")
+                            }
+                            "compact" -> {
+                                onCompact()
+                                strings.tr("正在压缩上下文…", "Compacting context…")
+                            }
+                            else -> strings.tr("命令 /$command 暂不可用", "Command /$command is unavailable")
                         }
                     },
                     onMic = {
@@ -477,7 +495,7 @@ fun WebuiApp(
                                     putExtra(RecognizerIntent.EXTRA_LANGUAGE, "zh-CN")
                                 }
                             )
-                        }.onFailure { toastText = "设备没有语音识别服务" }
+                        }.onFailure { toastText = strings.tr("设备没有语音识别服务", "No speech recognition service is available") }
                     },
                 )
             }
@@ -496,7 +514,7 @@ fun WebuiApp(
                 branch = null,
                 modelLabel = modelLabel,
                 effortLabel = effortLabel,
-                permissionLabel = permissionLabel,
+                permissionLabel = strings.permissionLabel(permission),
                 usageText = usageText,
                 sideTaskCount = sideTasks.size,
                 onClose = { summaryOpen = false },
@@ -562,7 +580,7 @@ fun WebuiApp(
             visible = settingsOpen,
             modelLabel = modelLabel,
             effortLabel = effortLabel,
-            permissionLabel = permissionLabel,
+            permissionLabel = strings.permissionLabel(permission),
             projectValue = projectLabel,
             autoReviewEnabled = autoReviewEnabled,
             fullAccessEnabled = fullAccessEnabled,
@@ -619,14 +637,14 @@ fun WebuiApp(
                 onFolderPicked(picked)
                 planMode = false
                 onNewTask()
-                toastText = "工作目录：$picked"
+                toastText = strings.tr("工作目录：$picked", "Working directory: $picked")
                 folderOpen = false
             },
             onPickProjectless = {
                 onProjectlessPicked()
                 planMode = false
                 onNewTask()
-                toastText = "新任务不使用项目"
+                toastText = strings.tr("新任务不使用项目", "The new task will not use a project")
                 folderOpen = false
             },
             onClose = { folderOpen = false },
@@ -641,6 +659,7 @@ fun WebuiApp(
                 toastText = null
             }
         }
+    }
     }
 }
 
