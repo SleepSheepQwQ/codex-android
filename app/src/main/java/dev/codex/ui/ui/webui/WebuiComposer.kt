@@ -194,7 +194,8 @@ fun WebuiComposer(
                             .clickable { },
                         contentAlignment = Alignment.Center,
                     ) {
-                        WebuiIcon(Svg.plus, Tokens.Muted, 16.dp)
+                        // .composer-circle-button{color:var(--app-text-secondary)}
+                        WebuiIcon(Svg.plus, Tokens.TextApp, 16.dp)
                     }
 
                     // .composer-text-button.composer-project-control { max-width:190; padding:0 5 }
@@ -263,7 +264,7 @@ fun WebuiComposer(
                             .clickable { },
                         contentAlignment = Alignment.Center,
                     ) {
-                        WebuiIcon(Svg.mic, Tokens.Muted, 16.dp)
+                        WebuiIcon(Svg.mic, Tokens.TextApp, 16.dp)
                     }
 
                     // .send-button { margin-left:3px }

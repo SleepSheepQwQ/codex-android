@@ -210,8 +210,9 @@ private fun TurnView(turn: TurnGroups) {
 @Composable
 private fun UserMessage(block: Block.User) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        // .user-message{max-width:90%;padding:8px 12px;border:0;border-radius:16px}
-        val maxW = maxWidth * 0.9f
+        // 最终值（文件末尾非媒体规则覆盖了 @media 里的 90%）：
+        // .user-message{max-width:77%;padding:8px 12px;border:0;border-radius:16px}
+        val maxW = maxWidth * 0.77f
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             Text(
                 block.text,
@@ -315,6 +316,7 @@ private fun ActivityLine(
     Row(
         Modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(7.dp))   // .activity-item{border-radius:7px}
             .then(if (onClick != null) Modifier.clickable { onClick?.invoke() } else Modifier)
             .padding(top = 4.dp)
             .heightIn(min = 20.dp),
