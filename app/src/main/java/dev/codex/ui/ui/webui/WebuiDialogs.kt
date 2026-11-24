@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -56,6 +57,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -156,6 +158,10 @@ fun WebuiFolderDialog(
             // .folder-dialog {width:min(620px,calc(100vw - 28px)); max-height:min(650px,calc(100vh - 28px)); margin:auto}
             val panelWidth = minOf(620.dp, (maxWidth - 28.dp).coerceAtLeast(0.dp))
             val panelHeight = minOf(650.dp, (maxHeight - 28.dp).coerceAtLeast(0.dp))
+            // .folder-card {min-height:430px}：head≈61 + path≈52 + actions≈52 + list padding 14 = 179，
+            // 每个 .folder-item ≈ 8+8 padding + 18 图标 = 34。
+            val naturalHeight = 179.dp + 34.dp * entries.size
+            val contentHeight = naturalHeight.coerceIn(minOf(430.dp, panelHeight), panelHeight)
 
             Box(
                 Modifier.fillMaxSize().padding(14.dp),
@@ -165,7 +171,7 @@ fun WebuiFolderDialog(
                 Column(
                     Modifier
                         .width(panelWidth)
-                        .height(panelHeight)
+                        .height(contentHeight)
                         .clip(RoundedCornerShape(14.dp))
                         .background(FolderBg)
                         .roundFrame(Tokens.BorderStrong, 14.dp)
@@ -392,6 +398,9 @@ private fun FlatButton(
  *         border-radius:8px; background:#303030; font-size:11px; transform:translate(-50%,12px); opacity:0;
  *         transition:.18s; pointer-events:none}
  * .toast.show {opacity:1; transform:translate(-50%,0)}
+ *
+ * 用法：叠在 fillMaxSize 的 Box 最上层（fixed 定位的等价物）。自身没有 pointerInput，
+ * 不拦截触摸；text 变 null 时播放 180ms 淡出，再彻底消失。
  * ========================================================================================== */
 
 @Composable
@@ -468,42 +477,32 @@ fun WebuiSettingsDialog(
     ) {
         ClearDialogDim()
 
+        // 最终 CSS：.settings-dialog{width:100vw;height:calc(100dvh - 46px);margin:0;padding:0;border:0;border-radius:0;background:var(--app-panel)}
+        // 手机：.settings-card{display:block} + .settings-nav{display:none}
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            // .settings-dialog {width:min(880px,calc(100vw - 24px)); border:1px; radius:16px; background:#191919}
-            val panelWidth = minOf(880.dp, (maxWidth - 24.dp).coerceAtLeast(0.dp))
-            val panelHeight = minOf(640.dp, (maxHeight - 24.dp).coerceAtLeast(0.dp))
-            // @media(max-width:480px){.settings-card{display:block}.settings-nav{display:none}} —— 窄屏只留内容区
-            val showNav = panelWidth >= 480.dp
+            val showNav = maxWidth >= 480.dp
 
-            Box(
-                Modifier.fillMaxSize().padding(12.dp),
-                contentAlignment = Alignment.Center,
+            Row(
+                Modifier
+                    .fillMaxSize()
+                    .background(SettingsBg),
             ) {
-                Row(
-                    Modifier
-                        .width(panelWidth)
-                        .height(panelHeight)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(SettingsBg)
-                        .roundFrame(Tokens.BorderStrong, 16.dp),
-                ) {
-                    if (showNav) {
-                        SettingsNav(
-                            modifier = Modifier.width(232.dp).fillMaxHeight(),
-                            active = page,
-                            onActive = { page = it },
-                            onClose = onClose,
-                        )
-                    }
-                    SettingsContent(
-                        modifier = Modifier.weight(1f).fillMaxHeight(),
-                        showBack = !showNav,
-                        modelLabel = modelLabel,
-                        effortLabel = effortLabel,
-                        permissionLabel = permissionLabel,
+                if (showNav) {
+                    SettingsNav(
+                        modifier = Modifier.width(232.dp).fillMaxHeight(),
+                        active = page,
+                        onActive = { page = it },
                         onClose = onClose,
                     )
                 }
+                SettingsContent(
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                    showBack = !showNav,
+                    modelLabel = modelLabel,
+                    effortLabel = effortLabel,
+                    permissionLabel = permissionLabel,
+                    onClose = onClose,
+                )
             }
         }
     }
@@ -543,6 +542,8 @@ private fun SettingsNav(
                 label = "返回应用",
                 active = false,
                 iconSize = 14.dp,
+                gap = 8.dp,
+                padH = 8.dp,
                 onClick = onClose,
             )
             Spacer(Modifier.height(10.dp))
@@ -584,7 +585,9 @@ private fun SettingsNavRow(
     label: String,
     active: Boolean,
     onClick: () -> Unit,
-    iconSize: androidx.compose.ui.unit.Dp = 15.dp,
+    iconSize: Dp = 15.dp,
+    gap: Dp = 9.dp,
+    padH: Dp = 9.dp,
 ) {
     Row(
         Modifier
@@ -593,9 +596,9 @@ private fun SettingsNavRow(
             .clip(RoundedCornerShape(7.dp))
             .then(if (active) Modifier.background(Tokens.Hover) else Modifier)
             .clickable(onClick = onClick)
-            .padding(horizontal = 9.dp),
+            .padding(horizontal = padH),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(9.dp),
+        horizontalArrangement = Arrangement.spacedBy(gap),
     ) {
         WebuiIcon(svg, if (active) Tokens.Text else Tokens.Muted, iconSize)
         Text(
@@ -631,26 +634,27 @@ private fun SettingsContent(
                 .verticalScroll(rememberScrollState())
                 .padding(start = padH, end = padH, top = padTop, bottom = padBottom),
         ) {
-            if (showBack) {
-                // .settings-mobile-back：窄屏没有左导航，用返回行代替
-                SettingsNavRow(
-                    svg = Glyph.chevronLeft,
-                    label = "返回设置",
-                    active = false,
-                    iconSize = 14.dp,
-                    onClick = onClose,
+            // .settings-page-heading {min-height:34px; display:flex; align-items:center; margin-bottom:26px}
+            // .settings-mobile-back {display:none} → ≤480px 时显示，替代被隐藏的左导航
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 34.dp)
+                    .padding(bottom = 26.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (showBack) {
+                    DialogIconButton(Glyph.chevronLeft, onClick = onClose)
+                    Spacer(Modifier.width(8.dp))
+                }
+                // .settings-page-heading h1 {font-size:22px; line-height:28px; font-weight:500}
+                Text(
+                    "通用",
+                    color = Tokens.Text,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Medium,
                 )
-                Spacer(Modifier.height(14.dp))
             }
-
-            // .settings-page-heading h1 {font-size:22px; line-height:28px; font-weight:500} + margin-bottom:26px
-            Text(
-                "通用",
-                color = Tokens.Text,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.padding(bottom = 26.dp),
-            )
 
             // .settings-section-title {padding:2px 0 8px; font-size:11px; font-weight:600; letter-spacing:.04em}
             SettingsSectionTitle("权限")
@@ -700,7 +704,8 @@ private fun SettingsValueRow(
     BoxWithConstraints(
         Modifier
             .fillMaxWidth()
-            .height(44.dp)
+            .heightIn(min = 58.dp)          // .settings-row{min-height:58px}
+            .padding(vertical = 10.dp)      // .settings-row{padding:10px 0}
             .ruleBottom(Tokens.BorderStrong),
     ) {
         val valueMax = maxWidth * 0.45f
