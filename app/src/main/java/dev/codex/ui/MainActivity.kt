@@ -24,7 +24,9 @@ class MainActivity : ComponentActivity() {
         setContent {
             CodexTheme {
                 val vm: ChatViewModel = viewModel()
+                val accountVm: WebuiAccountViewModel = viewModel()
                 val state by vm.state.collectAsState()
+                val account by accountVm.account.collectAsState()
 
                 Box(
                     Modifier
@@ -78,6 +80,14 @@ class MainActivity : ComponentActivity() {
                         onDeleteThread = { vm.deleteThread(it) },
                         error = state.error,
                         onErrorShown = { vm.clearError() },
+                        accountName = account.name,
+                        accountInitials = account.initials,
+                        accountPlan = account.plan,
+                        accountCanLogout = account.canLogout,
+                        accountError = account.error,
+                        onAccountRefresh = { accountVm.refresh() },
+                        onLogout = { accountVm.logout() },
+                        onAccountErrorShown = { accountVm.clearError() },
                     )
                 }
             }

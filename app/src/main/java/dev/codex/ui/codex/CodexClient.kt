@@ -11,12 +11,14 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -24,11 +26,32 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+
+/** app-server RequestId accepts either a JSON string or an int64. */
+sealed interface RequestId {
+    data class Numeric(val value: Long) : RequestId
+    data class Textual(val value: String) : RequestId
+
+    fun toJson(): JsonElement = when (this) {
+        is Numeric -> JsonPrimitive(value)
+        is Textual -> JsonPrimitive(value)
+    }
+
+    companion object {
+        fun parse(element: JsonElement?): RequestId? {
+            val primitive = element as? JsonPrimitive ?: return null
+            if (primitive is JsonNull) return null
+            if (primitive.isString) return Textual(primitive.content)
+            return primitive.longOrNull?.let(::Numeric)
+        }
+    }
+}
 
 /** Raw events from `codex app-server`: notifications, server->client asks, link state. */
 sealed class CodexEvent {
     data class Note(val method: String, val params: JsonObject) : CodexEvent()
-    data class Ask(val id: Int, val method: String, val params: JsonObject) : CodexEvent()
+    data class Ask(val id: RequestId, val method: String, val params: JsonObject) : CodexEvent()
     data class Link(val state: String) : CodexEvent()
 }
 
@@ -57,7 +80,7 @@ class CodexClient(private val url: String) {
     private var reconnectJob: Job? = null
     @Volatile
     private var closing = false
-    private var seq = 0
+    private val seq = AtomicInteger()
     private val pending = ConcurrentHashMap<Int, CompletableDeferred<JsonObject>>()
     private val _events = MutableSharedFlow<CodexEvent>(
         extraBufferCapacity = 1024,
@@ -126,12 +149,13 @@ class CodexClient(private val url: String) {
 
     private fun handle(text: String) {
         val obj = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return
-        val id = obj.int("id")
+        val requestId = RequestId.parse(obj["id"])
         val method = obj.str("method")
         val params = obj.obj("params") ?: JsonObject(emptyMap())
 
-        if (id != null && method == null) {
-            val deferred = pending.remove(id) ?: return
+        if (requestId != null && method == null) {
+            val responseId = (requestId as? RequestId.Numeric)?.value ?: return
+            val deferred = pending.remove(responseId) ?: return
             val error = obj["error"]
             if (error != null && error !is JsonNull) {
                 deferred.completeExceptionally(IllegalStateException(error.toString().take(300)))
@@ -140,8 +164,8 @@ class CodexClient(private val url: String) {
             }
             return
         }
-        if (id != null && method != null) {
-            _events.tryEmit(CodexEvent.Ask(id, method, params))
+        if (requestId != null && method != null) {
+            _events.tryEmit(CodexEvent.Ask(requestId, method, params))
             return
         }
         if (method != null) {
@@ -169,7 +193,7 @@ class CodexClient(private val url: String) {
         val ws = socket ?: throw IllegalStateException("未连接")
         if (!connected) throw IllegalStateException("未连接")
 
-        val id = ++seq
+        val id = seq.incrementAndGet()
         val deferred = CompletableDeferred<JsonObject>()
         pending[id] = deferred
         if (!ws.send(build(id, method, params).toString())) {
@@ -183,13 +207,13 @@ class CodexClient(private val url: String) {
         }
     }
 
-    fun respond(id: Int, result: JsonObject): Boolean {
+    fun respond(id: RequestId, result: JsonObject): Boolean {
         // 与 codex-webui/server.ts 的 sendRaw({ id, result }) 保持一致：
         // codex app-server 接受不带 jsonrpc 字段的 response。
         val sent = socket?.send(
             JsonObject(
                 mapOf(
-                    "id" to JsonPrimitive(id),
+                    "id" to id.toJson(),
                     "result" to result,
                 )
             ).toString()
@@ -197,11 +221,11 @@ class CodexClient(private val url: String) {
         return connected && sent
     }
 
-    fun respondError(id: Int, error: JsonObject): Boolean {
+    fun respondError(id: RequestId, error: JsonObject): Boolean {
         val sent = socket?.send(
             JsonObject(
                 mapOf(
-                    "id" to JsonPrimitive(id),
+                    "id" to id.toJson(),
                     "error" to error,
                 )
             ).toString()

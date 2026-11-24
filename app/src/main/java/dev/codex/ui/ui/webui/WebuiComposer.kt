@@ -96,6 +96,7 @@ import dev.codex.ui.ui.Tokens
 fun WebuiComposer(
     input: String,
     onInput: (String) -> Unit,
+    placeholder: String = "交给 Codex 处理",
     busy: Boolean,
     modelLabel: String,
     effortLabel: String,
@@ -111,6 +112,8 @@ fun WebuiComposer(
     projectLabel: String = "Tasks",
     showProject: Boolean = true,
     usagePercent: Float? = null,
+    autoReviewVisible: Boolean = true,
+    fullAccessVisible: Boolean = true,
     onAdd: () -> Unit = {},
     onProject: () -> Unit = {},
     onMic: () -> Unit = {},
@@ -138,6 +141,12 @@ fun WebuiComposer(
     val currentModel = models.firstOrNull { it.label == modelLabel }
     val effortOptions = currentModel?.efforts?.takeIf { it.isNotEmpty() }
         ?: listOf("low", "high", "max")
+    val visiblePermissionModes = remember(autoReviewVisible, fullAccessVisible) {
+        PermissionModes.filter { mode ->
+            (mode.id != "guardian-approvals" || autoReviewVisible) &&
+                (mode.id != "full-access" || fullAccessVisible)
+        }
+    }
 
     fun submitInput() {
         val command = input.trim()
@@ -219,7 +228,7 @@ fun WebuiComposer(
                         if (input.isEmpty()) {
                             // ::placeholder { color: var(--app-text-tertiary) }
                             Text(
-                                text = "交给 Codex 处理",
+                                text = placeholder,
                                 color = Tokens.Faint,
                                 fontSize = Tokens.FontComposer,
                                 lineHeight = Tokens.LineComposer,
@@ -278,6 +287,7 @@ fun WebuiComposer(
                         open = openMenu == ComposerMenu.Permission,
                         label = if (compact) "" else permissionLabel.ifBlank { "请求审批" },
                         current = permission,
+                        modes = visiblePermissionModes,
                         width = permissionMenuWidth,
                         maxHeight = menuMaxHeight,
                         onToggle = {
@@ -297,6 +307,7 @@ fun WebuiComposer(
                         effort = effort,
                         effortOptions = effortOptions,
                         permission = permission,
+                        permissionModes = visiblePermissionModes,
                         width = modelMenuWidth,
                         maxHeight = menuMaxHeight,
                         onToggle = {
@@ -370,6 +381,7 @@ private fun PermissionPicker(
     open: Boolean,
     label: String,
     current: String,
+    modes: List<PermissionModeUi>,
     width: Dp,
     maxHeight: Dp,
     onToggle: () -> Unit,
@@ -407,7 +419,7 @@ private fun PermissionPicker(
                 ) {
                     // .permission-options { overflow:auto }
                     Column(Modifier.verticalScroll(rememberScrollState())) {
-                        PermissionModes.forEach { mode ->
+                        modes.forEach { mode ->
                             PermissionOption(
                                 mode = mode,
                                 selected = mode.id == current,
@@ -479,6 +491,7 @@ private fun ModelPicker(
     effort: String?,
     effortOptions: List<String>,
     permission: String,
+    permissionModes: List<PermissionModeUi>,
     width: Dp,
     maxHeight: Dp,
     onToggle: () -> Unit,
@@ -558,7 +571,7 @@ private fun ModelPicker(
 
                         // ---------- Permission ----------
                         MenuTitle("权限")
-                        PermissionModes.forEach { mode ->
+                        permissionModes.forEach { mode ->
                             ModelOptionRow(
                                 title = mode.label,
                                 selected = mode.id == permission,

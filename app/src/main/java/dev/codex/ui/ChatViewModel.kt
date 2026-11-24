@@ -6,13 +6,17 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.codex.ui.codex.CodexClient
 import dev.codex.ui.codex.CodexEvent
+import dev.codex.ui.codex.RequestId
 import dev.codex.ui.codex.int
 import dev.codex.ui.codex.obj
 import dev.codex.ui.codex.str
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.serialization.json.JsonArray
@@ -125,7 +129,7 @@ sealed interface Block {
 
     data class Ask(
         override val key: String,
-        val requestId: Int,
+        val requestId: RequestId,
         val method: String,
         val params: JsonObject,
         val done: Boolean = false,
@@ -187,6 +191,9 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private var localSeq = 0
     private var booted = false
     private var openThreadGeneration = 0
+    private var activeSyncGeneration = 0
+    private var activeSyncJob: Job? = null
+    private var activeSyncSignature = ""
 
     init {
         viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -254,26 +261,39 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             val currentThreadId = (_state.value.threadId ?: persistedThreadId)
                 ?.takeIf { saved -> listedThreads.any { it.id == saved } }
             if (currentThreadId != null) {
-                val resumed = client.call(
-                    "thread/resume",
-                    resumeParams(currentThreadId),
-                    15000,
-                )
-                runCatching { syncThreadSettings(currentThreadId) }
+                resetActiveThreadSync()
+                update {
+                    it.copy(
+                        threadId = currentThreadId,
+                        turnId = null,
+                        blocks = emptyList(),
+                        loadingThread = currentThreadId,
+                        status = "加载中…",
+                    )
+                }
+                val resumed = client.call("thread/resume", recentResumeParams(currentThreadId), 25000)
                 val resumedThread = resumed.obj("thread")
                 val resumedCwd = resumedThread?.str("cwd")
+                    ?: resumed.str("cwd")
                     ?: (resumedThread?.get("environments") as? JsonArray)
                         ?.firstOrNull()
                         ?.let { it as? JsonObject }
                         ?.str("cwd")
                 update {
                     it.copy(
-                        threadId = currentThreadId,
                         cwd = resumedCwd ?: it.cwd,
+                        projectless = resumedCwd == null,
                         status = "空闲",
                     )
                 }
+                runCatching { syncThreadSettings(currentThreadId) }
+                val page = resumed.obj("initialTurnsPage")
+                val turns = page?.get("data") as? JsonArray
+                turns?.let { addTurns(it, newestFirst = true) }
+                applyTurnRuntime(turns?.firstOrNull() as? JsonObject)
+                update { it.copy(loadingThread = null) }
                 preferences.edit().putString("active_thread_id", currentThreadId).apply()
+                startActiveThreadSync(currentThreadId)
             } else {
                 preferences.edit().remove("active_thread_id").apply()
                 // WebUI 在没有记住的活动线程时停留在新任务页，不自动打开最近线程。
@@ -361,11 +381,54 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun onNote(method: String, params: JsonObject) {
+        when (method) {
+            "thread/started" -> {
+                val thread = params.obj("thread") ?: return
+                val id = thread.str("id") ?: return
+                val title = thread.str("name")
+                    ?.takeIf { it.isNotBlank() }
+                    ?: thread.str("preview")?.takeIf { it.isNotBlank() }
+                    ?: "(空会话)"
+                update { state ->
+                    if (state.threads.any { it.id == id }) {
+                        state
+                    } else {
+                        state.copy(
+                            threads = listOf(
+                                ThreadInfo(
+                                    id = id,
+                                    title = title.replace('\n', ' ').trim().take(90),
+                                    updatedAt = thread.str("updatedAt")?.toLongOrNull() ?: 0L,
+                                    model = thread.str("model"),
+                                    cwd = thread.str("cwd"),
+                                )
+                            ) + state.threads
+                        )
+                    }
+                }
+                return
+            }
+
+            "thread/name/updated" -> {
+                val id = params.str("threadId") ?: return
+                val name = params.str("name") ?: return
+                update { state ->
+                    state.copy(
+                        threads = state.threads.map { thread ->
+                            if (thread.id == id) thread.copy(title = name) else thread
+                        }
+                    )
+                }
+                return
+            }
+        }
+
         if (!eventMatchesActiveThread(params)) return
         when (method) {
             "turn/started" -> {
                 val id = params.obj("turn")?.str("id")
                 update { it.copy(turnId = id, status = "思考中…") }
+                _state.value.threadId?.let(::startActiveThreadSync)
             }
 
             "turn/completed" -> {
@@ -385,19 +448,6 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
                 viewModelScope.launch { runCatching { refreshThreads() } }
-            }
-
-            "thread/started" -> {
-                val id = params.obj("thread")?.str("id")
-                if (id != null) {
-                    update {
-                        if (it.threadId == null || it.threadId == id) {
-                            it.copy(threadId = id)
-                        } else {
-                            it
-                        }
-                    }
-                }
             }
 
             "thread/tokenUsage/updated" -> {
@@ -477,18 +527,6 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
 
-            "thread/name/updated" -> {
-                val id = params.str("threadId") ?: return
-                val name = params.str("name") ?: return
-                update { state ->
-                    state.copy(
-                        threads = state.threads.map { thread ->
-                            if (thread.id == id) thread.copy(title = name) else thread
-                        }
-                    )
-                }
-            }
-
             "error" -> {
                 val message = params.obj("error")?.str("message")
                     ?: params.str("message")
@@ -517,8 +555,111 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         val eventThreadId = params.str("threadId")
             ?: params.obj("thread")?.str("id")
             ?: return true
-        val activeThreadId = _state.value.threadId ?: return true
+        // On the new-task screen there is no conversation that can own a
+        // thread-scoped event. Letting these through causes background work to
+        // appear in the fresh composer before the user has opened a task.
+        val activeThreadId = _state.value.threadId ?: return false
         return eventThreadId == activeThreadId
+    }
+
+    private fun addTurns(turns: JsonArray, newestFirst: Boolean) {
+        val parsed = turns.mapNotNull { it as? JsonObject }
+        val chronological = if (newestFirst) parsed.asReversed() else parsed
+        chronological.forEach(::addTurnItems)
+    }
+
+    private fun addTurnItems(turn: JsonObject) {
+        val inProgress = turn.str("status") == "inProgress"
+        (turn["items"] as? JsonArray)?.forEach { element ->
+            val item = element as? JsonObject ?: return@forEach
+            addItem(item, completed = !inProgress)
+        }
+    }
+
+    private fun applyTurnRuntime(turn: JsonObject?) {
+        if (turn == null) return
+        val id = turn.str("id") ?: return
+        if (turn.str("status") == "inProgress") {
+            update { it.copy(turnId = id, status = "思考中…") }
+        } else {
+            update { state ->
+                if (state.turnId == null || state.turnId == id) {
+                    state.copy(
+                        turnId = null,
+                        status = "空闲",
+                        blocks = state.blocks.map { block ->
+                            if (block is Block.Think) block.copy(streaming = false) else block
+                        },
+                    )
+                } else {
+                    state
+                }
+            }
+        }
+    }
+
+    private suspend fun latestTurn(threadId: String): JsonObject? {
+        val live = runCatching {
+            client.call(
+                "host/thread/live",
+                buildJsonObject { put("threadId", threadId) },
+                5000,
+            )
+        }.getOrNull()
+        val liveActive = (live?.get("active") as? JsonPrimitive)?.content == "true"
+        if (liveActive) live?.obj("turn")?.let { return it }
+
+        val page = runCatching {
+            client.call(
+                "thread/turns/list",
+                buildJsonObject {
+                    put("threadId", threadId)
+                    put("limit", 1)
+                    put("sortDirection", "desc")
+                    put("itemsView", "full")
+                },
+                15000,
+            )
+        }.getOrNull() ?: return null
+        return (page["data"] as? JsonArray)?.firstOrNull() as? JsonObject
+    }
+
+    private suspend fun syncActiveThreadOnce(threadId: String, generation: Int): Boolean {
+        val turn = latestTurn(threadId) ?: return false
+        if (generation != activeSyncGeneration || _state.value.threadId != threadId) return false
+
+        val signature = turn.toString()
+        if (signature != activeSyncSignature) {
+            flushDeltas()
+            activeSyncSignature = signature
+            addTurnItems(turn)
+        }
+        applyTurnRuntime(turn)
+        return turn.str("status") == "inProgress"
+    }
+
+    private fun startActiveThreadSync(threadId: String) {
+        val generation = ++activeSyncGeneration
+        activeSyncJob?.cancel()
+        activeSyncSignature = ""
+        activeSyncJob = viewModelScope.launch {
+            while (isActive) {
+                if (generation != activeSyncGeneration || _state.value.threadId != threadId) {
+                    return@launch
+                }
+                val running = runCatching {
+                    syncActiveThreadOnce(threadId, generation)
+                }.getOrDefault(false)
+                delay(if (running) 800L else 2400L)
+            }
+        }
+    }
+
+    private fun resetActiveThreadSync() {
+        activeSyncGeneration++
+        activeSyncJob?.cancel()
+        activeSyncJob = null
+        activeSyncSignature = ""
     }
 
     // ---- 流式节流 ----------------------------------------------------------
@@ -823,6 +964,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                                 put("input", inputArray(trimmed))
                             }
                         )
+                        _state.value.threadId?.let(::startActiveThreadSync)
                         return@launch
                     } catch (e: Exception) {
                         val msg = e.message ?: ""
@@ -848,6 +990,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 )
                 val newTurn = result.obj("turn")?.str("id")
                 if (newTurn != null) update { it.copy(turnId = newTurn) }
+                _state.value.threadId?.let(::startActiveThreadSync)
             } catch (e: Exception) {
                 update { state ->
                     state.copy(
@@ -989,6 +1132,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     /** 开一个新 thread：清空消息流，下一次发送会自动 thread/start。 */
     fun newThread() {
+        resetActiveThreadSync()
         openThreadGeneration++
         preferences.edit().remove("active_thread_id").apply()
         update {
@@ -1035,61 +1179,70 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         update { it.copy(threads = list) }
     }
 
-    /** 打开历史会话：与 codex-webui 一致，用 thread/read(includeTurns) 一次拿全，再 resume。 */
+    /** 打开历史会话：resume 时只引导最近 20 轮，避免全量历史阻塞手机 UI。 */
     fun openThread(id: String) {
         if (id == _state.value.threadId) return
         val generation = ++openThreadGeneration
+        resetActiveThreadSync()
         viewModelScope.launch {
-            update { it.copy(loadingThread = id, error = null) }
-            try {
-                val result = client.call(
-                    "thread/read",
-                    buildJsonObject {
-                        put("threadId", id)
-                        put("includeTurns", true)
-                    },
-                    25000,
+            // Install the destination thread id before the RPC starts. Events
+            // from the previously open conversation can no longer reach the
+            // new block list while the resume request is in flight.
+            update {
+                it.copy(
+                    blocks = emptyList(),
+                    threadId = id,
+                    turnId = null,
+                    usage = null,
+                    loadingThread = id,
+                    status = "加载中…",
+                    error = null,
                 )
+            }
+            preferences.edit().putString("active_thread_id", id).apply()
+            try {
+                val result = client.call("thread/resume", recentResumeParams(id), 25000)
                 if (generation != openThreadGeneration) return@launch
                 val thread = result.obj("thread")
                 val threadCwd = thread?.str("cwd")
+                    ?: result.str("cwd")
                     ?: (thread?.get("environments") as? JsonArray)
                         ?.firstOrNull()
                         ?.let { it as? JsonObject }
                         ?.str("cwd")
                 update {
                     it.copy(
-                        blocks = emptyList(),
-                        threadId = id,
-                        turnId = null,
-                        usage = null,
                         cwd = threadCwd ?: it.cwd,
                         projectless = threadCwd == null,
                     )
                 }
-                preferences.edit().putString("active_thread_id", id).apply()
-                val turns = thread?.get("turns") as? JsonArray
-                turns?.forEach { turnElement ->
-                    val turn = turnElement as? JsonObject ?: return@forEach
-                    val items = turn["items"] as? JsonArray ?: return@forEach
-                    items.forEach { itemElement ->
-                        val item = itemElement as? JsonObject ?: return@forEach
-                        addItem(item, completed = true)
-                    }
-                }
-                val resumed = runCatching {
-                    client.call("thread/resume", resumeParams(id), 15000)
-                }.getOrNull()
                 runCatching { syncThreadSettings(id) }
                 if (generation != openThreadGeneration) return@launch
-                val resumedThread = resumed?.obj("thread")
-                val resumedCwd = resumedThread?.str("cwd")
-                    ?: (resumedThread?.get("environments") as? JsonArray)
-                        ?.firstOrNull()
-                        ?.let { it as? JsonObject }
-                        ?.str("cwd")
-                if (resumedCwd != null) update { it.copy(cwd = resumedCwd) }
-                update { it.copy(status = "空闲") }
+                val page = result.obj("initialTurnsPage")
+                    ?: runCatching {
+                        client.call(
+                            "thread/turns/list",
+                            buildJsonObject {
+                                put("threadId", id)
+                                put("limit", 20)
+                                put("sortDirection", "desc")
+                                put("itemsView", "full")
+                            },
+                            25000,
+                        )
+                    }.getOrNull()
+                if (generation != openThreadGeneration || _state.value.threadId != id) {
+                    return@launch
+                }
+                val turns = page?.get("data") as? JsonArray
+                turns?.let { addTurns(it, newestFirst = true) }
+                val latest = turns?.firstOrNull() as? JsonObject
+                if (latest != null) {
+                    applyTurnRuntime(latest)
+                } else {
+                    update { it.copy(status = "空闲") }
+                }
+                startActiveThreadSync(id)
                 runCatching { refreshThreads() }
             } catch (e: Exception) {
                 if (generation == openThreadGeneration) {
@@ -1125,7 +1278,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun respond(requestId: Int, decision: String): Boolean {
+    fun respond(requestId: RequestId, decision: String): Boolean {
         val ask = _state.value.blocks.firstOrNull {
             it is Block.Ask && it.requestId == requestId
         } as? Block.Ask
@@ -1228,7 +1381,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         return buildJsonObject { put("decision", wireDecision) }
     }
 
-    fun answer(requestId: Int, answers: Map<String, String>) {
+    fun answer(requestId: RequestId, answers: Map<String, String>) {
         val payload = buildJsonObject {
             put("answers", buildJsonObject {
                 answers.forEach { (questionId, value) ->
@@ -1241,7 +1394,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         if (client.respond(requestId, payload)) markAskDone(requestId)
     }
 
-    private fun markAskDone(requestId: Int) {
+    private fun markAskDone(requestId: RequestId) {
         val blocks = _state.value.blocks
         val index = blocks.indexOfFirst { it is Block.Ask && it.requestId == requestId }
         if (index < 0) return
@@ -1270,16 +1423,24 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun resumeParams(threadId: String): JsonObject {
-        val mode = permissionMode()
         return buildJsonObject {
             put("threadId", threadId)
-            _state.value.model?.let { put("model", it) }
-            _state.value.cwd?.let { put("cwd", it) }
-            put("approvalPolicy", mode.approvalPolicy)
-            put("approvalsReviewer", mode.approvalsReviewer)
-            put("sandbox", mode.sandbox)
         }
     }
+
+    private fun recentResumeParams(threadId: String): JsonObject =
+        buildJsonObject {
+            put("threadId", threadId)
+            put("excludeTurns", true)
+            put(
+                "initialTurnsPage",
+                buildJsonObject {
+                    put("limit", 20)
+                    put("sortDirection", "desc")
+                    put("itemsView", "full")
+                },
+            )
+        }
 
     /**
      * thread/resume ignores policy overrides when app-server already has the

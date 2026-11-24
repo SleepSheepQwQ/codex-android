@@ -1,7 +1,11 @@
 package dev.codex.ui.ui.webui
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.speech.RecognizerIntent
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -23,6 +27,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,14 +44,27 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.codex.ui.ModelInfo
 import dev.codex.ui.Block
+import dev.codex.ui.WebuiNotifications
+import dev.codex.ui.codex.RequestId
 import dev.codex.ui.ui.Tokens
 import dev.codex.ui.ui.canvas.ruleBottom
 import dev.codex.ui.ui.canvas.ruleTop
@@ -86,7 +104,7 @@ fun WebuiApp(
     onPickEffort: (String) -> Unit,
     onPickPermission: (String) -> Unit,
     onOpenThreads: () -> Unit,
-    onDecision: (Int, String) -> Boolean = { _, _ -> false },
+    onDecision: (RequestId, String) -> Boolean = { _, _ -> false },
     onFolderPicked: (String) -> Unit = {},
     onProjectlessPicked: () -> Unit = {},
     projectLabel: String = "Tasks",
@@ -99,16 +117,90 @@ fun WebuiApp(
     currentThreadId: String? = null,
     onSelectThread: (String) -> Unit = {},
     onDeleteThread: (String) -> Unit = {},
+    accountName: String = "设置",
+    accountInitials: String = "?",
+    accountPlan: String = "",
+    accountCanLogout: Boolean = false,
+    accountError: String? = null,
+    onAccountRefresh: () -> Unit = {},
+    onLogout: () -> Unit = {},
+    onAccountErrorShown: () -> Unit = {},
     error: String? = null,
     onErrorShown: () -> Unit = {},
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val preferences = remember(context) {
+        context.getSharedPreferences("codex_ui_state", android.content.Context.MODE_PRIVATE)
+    }
     var sidebarOpen by remember { mutableStateOf(false) }
     var summaryOpen by remember { mutableStateOf(false) }
     var settingsOpen by remember { mutableStateOf(false) }
     var sidePanelOpen by remember { mutableStateOf(false) }
     var bottomPanelOpen by remember { mutableStateOf(false) }
     var folderOpen by remember { mutableStateOf(false) }
+    var planMode by remember { mutableStateOf(false) }
     var toastText by remember { mutableStateOf<String?>(null) }
+    var autoReviewEnabled by remember {
+        mutableStateOf(preferences.getBoolean("permission_auto_review_visible", true))
+    }
+    var fullAccessEnabled by remember {
+        mutableStateOf(preferences.getBoolean("permission_full_access_visible", true))
+    }
+    var taskNotifyEnabled by remember {
+        mutableStateOf(preferences.getBoolean("task_notify_enabled", true))
+    }
+    var language by remember {
+        mutableStateOf(preferences.getString("language", "system") ?: "system")
+    }
+    var wasBusy by remember { mutableStateOf(false) }
+    var appVisible by remember { mutableStateOf(true) }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START, Lifecycle.Event.ON_RESUME -> appVisible = true
+                Lifecycle.Event.ON_STOP -> appVisible = false
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        appVisible = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val notificationPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (!granted) {
+            taskNotifyEnabled = false
+            preferences.edit().putBoolean("task_notify_enabled", false).apply()
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        WebuiNotifications.createChannel(context)
+        if (taskNotifyEnabled &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    LaunchedEffect(busy, taskNotifyEnabled, appVisible, threadTitle) {
+        if (busy) {
+            wasBusy = true
+        } else if (wasBusy) {
+            wasBusy = false
+            if (taskNotifyEnabled && !appVisible) {
+                WebuiNotifications.showTaskCompleted(context, threadTitle)
+            }
+        }
+    }
 
     LaunchedEffect(error) {
         if (error != null) {
@@ -116,10 +208,29 @@ fun WebuiApp(
             onErrorShown()
         }
     }
+    LaunchedEffect(accountError) {
+        if (accountError != null) {
+            toastText = accountError
+            onAccountErrorShown()
+        }
+    }
+
+    fun closeTopLayer(): Boolean = when {
+        settingsOpen -> { settingsOpen = false; true }
+        folderOpen -> { folderOpen = false; true }
+        sidebarOpen -> { sidebarOpen = false; true }
+        sidePanelOpen -> { sidePanelOpen = false; true }
+        summaryOpen -> { summaryOpen = false; true }
+        bottomPanelOpen -> { bottomPanelOpen = false; true }
+        else -> false
+    }
+
+    BackHandler(enabled = settingsOpen || folderOpen || sidebarOpen || sidePanelOpen || summaryOpen || bottomPanelOpen) {
+        closeTopLayer()
+    }
 
     // add：系统文件选择器（无需权限）；项目：OpenDocumentTree
     // 目录浏览：读 App 可访问的文件系统（无存储权限时只列 App 私有目录）
-    val context = androidx.compose.ui.platform.LocalContext.current
     var folderPath by remember { mutableStateOf(context.filesDir?.absolutePath ?: "/") }
     val folderEntries = remember(folderPath) {
         runCatching {
@@ -142,7 +253,36 @@ fun WebuiApp(
             ?.let { spoken -> onInput(if (input.isBlank()) spoken else input + " " + spoken) }
     }
 
-    Box(Modifier.fillMaxSize().background(Tokens.Bg)) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Tokens.Bg)
+            .onPreviewKeyEvent { event ->
+                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                if (event.key == Key.Escape) return@onPreviewKeyEvent closeTopLayer()
+                if (event.isCtrlPressed || event.isMetaPressed) {
+                    when (event.key) {
+                        Key.K -> {
+                            closeTopLayer()
+                            planMode = false
+                            onNewTask()
+                            true
+                        }
+                        Key.B -> {
+                            sidebarOpen = !sidebarOpen
+                            true
+                        }
+                        Key.J -> {
+                            bottomPanelOpen = !bottomPanelOpen
+                            true
+                        }
+                        else -> false
+                    }
+                } else {
+                    false
+                }
+            },
+    ) {
         Column(Modifier.fillMaxSize()) {
             // ---------- .topbar { height:46px; grid-template-columns: minmax(0,1fr) auto } ----------
             Row(
@@ -237,10 +377,11 @@ fun WebuiApp(
                 WebuiComposer(
                     input = input,
                     onInput = onInput,
+                    placeholder = if (planMode) "描述你希望 Codex 规划的任务" else "交给 Codex 处理",
                     busy = busy,
                     modelLabel = modelLabel,
                     effortLabel = effortLabel,
-                    permissionLabel = permissionLabel,
+                    permissionLabel = if (planMode) "Plan mode" else permissionLabel,
                     models = models,
                     permission = permission,
                     effort = effort,
@@ -248,16 +389,29 @@ fun WebuiApp(
                     onStop = onStop,
                     onPickModel = onPickModel,
                     onPickEffort = onPickEffort,
-                    onPickPermission = onPickPermission,
+                    onPickPermission = { id ->
+                        when {
+                            id == "guardian-approvals" && !autoReviewEnabled ->
+                                toastText = "“代我审批”已在设置中隐藏"
+                            id == "full-access" && !fullAccessEnabled ->
+                                toastText = "“完全访问权限”已在设置中隐藏"
+                            else -> onPickPermission(id)
+                        }
+                    },
                     projectLabel = projectLabel,
                     showProject = currentThreadId == null,
                     usagePercent = usagePercent,
+                    autoReviewVisible = autoReviewEnabled,
+                    fullAccessVisible = fullAccessEnabled,
                     onAdd = { filePicker.launch("*/*") },
                     onProject = { folderOpen = true },
                     onSlashCommand = { command ->
                         toastText = when (command) {
                             "status" -> currentThreadId?.let { "任务 ID：$it" } ?: "当前没有活动任务"
-                            "plan" -> "Plan mode 尚未接入原生 Composer"
+                            "plan" -> {
+                                planMode = !planMode
+                                if (planMode) "已开启 Plan mode" else "已关闭 Plan mode"
+                            }
                             "mcp" -> "MCP 状态需要桌面端状态接口"
                             "compact" -> "上下文压缩需要 Codex 命令桥接"
                             else -> "命令 /$command 暂不可用"
@@ -322,7 +476,11 @@ fun WebuiApp(
                     currentThreadId = currentThreadId,
                     connected = connected,
                     statusText = status,
-                    onNewTask = { sidebarOpen = false; onNewTask() },
+                    onNewTask = {
+                        sidebarOpen = false
+                        planMode = false
+                        onNewTask()
+                    },
                     onSelectThread = { sidebarOpen = false; onSelectThread(it) },
                     onDeleteThread = onDeleteThread,
                     onRefresh = onOpenThreads,
@@ -333,6 +491,11 @@ fun WebuiApp(
                         sidePanelOpen = false
                         summaryOpen = true
                     },
+                    accountName = accountName,
+                    accountInitials = accountInitials,
+                    accountPlan = accountPlan,
+                    accountCanLogout = accountCanLogout,
+                    onLogout = onLogout,
                     onAction = { toastText = it },
                 )
             }
@@ -344,6 +507,52 @@ fun WebuiApp(
             modelLabel = modelLabel,
             effortLabel = effortLabel,
             permissionLabel = permissionLabel,
+            projectValue = projectLabel,
+            autoReviewEnabled = autoReviewEnabled,
+            fullAccessEnabled = fullAccessEnabled,
+            taskNotifyEnabled = taskNotifyEnabled &&
+                (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                    WebuiNotifications.permissionGranted(context)),
+            language = language,
+            accountName = accountName,
+            accountInitials = accountInitials,
+            accountPlan = accountPlan,
+            accountCanLogout = accountCanLogout,
+            onAutoReviewChanged = { enabled ->
+                autoReviewEnabled = enabled
+                preferences.edit().putBoolean("permission_auto_review_visible", enabled).apply()
+                if (!enabled && permission == "guardian-approvals") {
+                    onPickPermission("default")
+                }
+            },
+            onFullAccessChanged = { enabled ->
+                fullAccessEnabled = enabled
+                preferences.edit().putBoolean("permission_full_access_visible", enabled).apply()
+                if (!enabled && permission == "full-access") {
+                    onPickPermission("default")
+                }
+            },
+            onTaskNotifyChanged = { enabled ->
+                taskNotifyEnabled = enabled
+                preferences.edit().putBoolean("task_notify_enabled", enabled).apply()
+                if (enabled) {
+                    WebuiNotifications.createChannel(context)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                        ContextCompat.checkSelfPermission(
+                            context,
+                            Manifest.permission.POST_NOTIFICATIONS,
+                        ) != PackageManager.PERMISSION_GRANTED
+                    ) {
+                        notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                }
+            },
+            onLanguageChanged = { next ->
+                language = next
+                preferences.edit().putString("language", next).apply()
+            },
+            onAccountRefresh = onAccountRefresh,
+            onLogout = onLogout,
             onClose = { settingsOpen = false },
         )
         WebuiFolderDialog(
@@ -352,12 +561,14 @@ fun WebuiApp(
             entries = folderEntries,
             onPick = { picked ->
                 onFolderPicked(picked)
+                planMode = false
                 onNewTask()
                 toastText = "工作目录：$picked"
                 folderOpen = false
             },
             onPickProjectless = {
                 onProjectlessPicked()
+                planMode = false
                 onNewTask()
                 toastText = "新任务不使用项目"
                 folderOpen = false

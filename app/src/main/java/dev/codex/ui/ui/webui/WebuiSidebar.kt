@@ -77,6 +77,11 @@ fun WebuiSidebar(
     onOpenProjects: () -> Unit = onRefresh,
     onSettings: () -> Unit = {},
     onUsage: () -> Unit = {},
+    accountName: String = "本地连接",
+    accountInitials: String = "?",
+    accountPlan: String = "",
+    accountCanLogout: Boolean = false,
+    onLogout: () -> Unit = {},
     onAction: (String) -> Unit = {},
 ) {
     var searchOpen by remember { mutableStateOf(false) }
@@ -312,10 +317,10 @@ fun WebuiSidebar(
                                 Modifier.size(20.dp).background(Color(0x24A577FF), CircleShape),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Text("?", color = Color(0xFFBDA2FF), fontSize = 10.sp, lineHeight = 10.sp)
+                                Text(accountInitials, color = Color(0xFFBDA2FF), fontSize = 10.sp, lineHeight = 10.sp)
                             }
                             Text(
-                                "设置",
+                                accountName,
                                 color = Tokens.Text,
                                 fontSize = 13.sp,
                                 maxLines = 1,
@@ -354,15 +359,19 @@ fun WebuiSidebar(
                                     Modifier.size(30.dp).background(Color(0x24A577FF), CircleShape),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    Text("?", color = Color(0xFFBDA2FF), fontSize = 12.sp)
+                                    Text(accountInitials, color = Color(0xFFBDA2FF), fontSize = 12.sp)
                                 }
                                 Column {
-                                    Text("设置", color = Tokens.Text, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                                    Text("local", color = Tokens.TextAppTertiary, fontSize = 10.sp)
+                                    Text(accountName, color = Tokens.Text, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                                    Text(
+                                        accountPlan.ifBlank { "Local workspace" },
+                                        color = Tokens.TextAppTertiary,
+                                        fontSize = 10.sp,
+                                    )
                                 }
                             }
                             AccountSeparator()
-                            AccountRow(Svg.search, "个人资料") { accountOpen = false; onAction("本地会话没有账号资料") }
+                            AccountRow(Svg.search, "个人资料") { accountOpen = false; onSettings() }
                             AccountRow(Svg.info, "用量") { accountOpen = false; onUsage() }
                             AccountRow(Svg.wrench, "设置") { accountOpen = false; onSettings() }
                             AccountRow(Svg.command, "键盘快捷键") { accountOpen = false; onAction("触屏设备没有键盘快捷键") }
@@ -381,8 +390,13 @@ fun WebuiSidebar(
                                 )
                                 Text(if (connected) "已连接" else statusText, color = Tokens.TextAppTertiary, fontSize = 10.sp)
                             }
-                            AccountSeparator()
-                            AccountRow(Svg.x, "退出登录") { accountOpen = false; onAction("本地连接没有登录态") }
+                            if (accountCanLogout) {
+                                AccountSeparator()
+                                AccountRow(Svg.x, "退出登录") {
+                                    accountOpen = false
+                                    onLogout()
+                                }
+                            }
                         }
                     }
 

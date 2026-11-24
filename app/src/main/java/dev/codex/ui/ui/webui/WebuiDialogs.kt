@@ -476,10 +476,16 @@ fun WebuiSettingsDialog(
     fullAccessEnabled: Boolean = true,
     taskNotifyEnabled: Boolean = true,
     language: String = "system",
+    accountName: String = "本地连接",
+    accountInitials: String = "?",
+    accountPlan: String = "",
+    accountCanLogout: Boolean = false,
     onAutoReviewChanged: (Boolean) -> Unit = {},
     onFullAccessChanged: (Boolean) -> Unit = {},
     onTaskNotifyChanged: (Boolean) -> Unit = {},
     onLanguageChanged: (String) -> Unit = {},
+    onAccountRefresh: () -> Unit = {},
+    onLogout: () -> Unit = {},
     onClose: () -> Unit,
 ) {
     if (!visible) return
@@ -523,10 +529,16 @@ fun WebuiSettingsDialog(
                             fullAccessEnabled = fullAccessEnabled,
                             taskNotifyEnabled = taskNotifyEnabled,
                             language = language,
+                            accountName = accountName,
+                            accountInitials = accountInitials,
+                            accountPlan = accountPlan,
+                            accountCanLogout = accountCanLogout,
                             onAutoReviewChanged = onAutoReviewChanged,
                             onFullAccessChanged = onFullAccessChanged,
                             onTaskNotifyChanged = onTaskNotifyChanged,
                             onLanguageChanged = onLanguageChanged,
+                            onAccountRefresh = onAccountRefresh,
+                            onLogout = onLogout,
                             onBack = {},
                             onClose = onClose,
                         )
@@ -544,10 +556,16 @@ fun WebuiSettingsDialog(
                         fullAccessEnabled = fullAccessEnabled,
                         taskNotifyEnabled = taskNotifyEnabled,
                         language = language,
+                        accountName = accountName,
+                        accountInitials = accountInitials,
+                        accountPlan = accountPlan,
+                        accountCanLogout = accountCanLogout,
                         onAutoReviewChanged = onAutoReviewChanged,
                         onFullAccessChanged = onFullAccessChanged,
                         onTaskNotifyChanged = onTaskNotifyChanged,
                         onLanguageChanged = onLanguageChanged,
+                        onAccountRefresh = onAccountRefresh,
+                        onLogout = onLogout,
                         onBack = { mobilePageOpen = false },
                         onClose = onClose,
                     )
@@ -736,10 +754,16 @@ private fun SettingsContent(
     fullAccessEnabled: Boolean,
     taskNotifyEnabled: Boolean,
     language: String,
+    accountName: String,
+    accountInitials: String,
+    accountPlan: String,
+    accountCanLogout: Boolean,
     onAutoReviewChanged: (Boolean) -> Unit,
     onFullAccessChanged: (Boolean) -> Unit,
     onTaskNotifyChanged: (Boolean) -> Unit,
     onLanguageChanged: (String) -> Unit,
+    onAccountRefresh: () -> Unit,
+    onLogout: () -> Unit,
     onBack: () -> Unit,
     onClose: () -> Unit,
 ) {
@@ -781,8 +805,14 @@ private fun SettingsContent(
             when (page) {
                 "profile" -> {
                     SettingsSectionTitle("账号")
-                    SettingsValueRow("身份", "本地连接")
+                    SettingsValueRow("用户名", accountName)
+                    SettingsValueRow("头像", accountInitials)
+                    SettingsValueRow("方案", accountPlan.ifBlank { "API key" })
                     SettingsValueRow("端点", "ws://127.0.0.1:8765")
+                    SettingsActionRow("刷新账户", destructive = false, onClick = onAccountRefresh)
+                    if (accountCanLogout) {
+                        SettingsActionRow("退出登录", destructive = true, onClick = onLogout)
+                    }
                     SettingsSectionTitle("会话存储", spaced = true)
                     SettingsValueRow("位置", "~/.codex/sessions")
                 }
@@ -913,6 +943,32 @@ private fun SettingsValueRow(
                 modifier = Modifier.widthIn(max = valueMax),
             )
         }
+    }
+}
+
+@Composable
+private fun SettingsActionRow(
+    label: String,
+    destructive: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 58.dp)
+            .clickable(onClick = onClick)
+            .padding(vertical = 10.dp)
+            .ruleBottom(Tokens.BorderStrong),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            label,
+            color = if (destructive) Tokens.Warning else Tokens.Text,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.weight(1f),
+        )
+        WebuiIcon(Svg.chevronDown, Tokens.Faint, 13.dp)
     }
 }
 
