@@ -127,7 +127,14 @@ class ChatViewModel : ViewModel() {
         } catch (e: Exception) {
             update { it.copy(error = "初始化失败：${e.message}") }
         }
-        runCatching { refreshThreads() }
+        runCatching {
+            refreshThreads()
+            // 启动时恢复最近一次会话（与 codex-webui 一致：列表里第一项即最近活动）
+            val latest = _state.value.threads.firstOrNull()
+            if (latest != null && _state.value.threadId == null) {
+                openThread(latest.id)
+            }
+        }
     }
 
     private fun parseModels(result: JsonObject): List<ModelInfo> {
