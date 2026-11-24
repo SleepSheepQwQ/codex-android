@@ -134,21 +134,18 @@ fun ChatScreen(vm: ChatViewModel = viewModel()) {
             )
         }
 
-        SettingsSheet(
+        ModelMenuSheet(
             visible = settingsOpen,
             models = state.models,
             currentModel = state.model,
-            onModel = { vm.chooseModel(it) },
+            currentModelLabel = state.modelLabel,
             efforts = state.efforts,
             effort = state.effort,
-            onEffort = { vm.chooseEffort(it) },
             usageText = state.usage,
             statusText = state.status,
             connected = state.connected,
-            onNewThread = {
-                vm.newThread()
-                settingsOpen = false
-            },
+            onModel = { vm.chooseModel(it) },
+            onEffort = { vm.chooseEffort(it) },
             onClose = { settingsOpen = false },
         )
 
