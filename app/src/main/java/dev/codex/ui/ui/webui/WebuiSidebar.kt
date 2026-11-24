@@ -22,6 +22,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -74,6 +75,10 @@ fun WebuiSidebar(
     var query by remember { mutableStateOf("") }
     var accountOpen by remember { mutableStateOf(false) }
     var helpOpen by remember { mutableStateOf(false) }
+    val expandedProjects = remember { mutableStateMapOf<String, Boolean>() }
+    val currentThreadCwd = remember(threads, currentThreadId) {
+        threads.firstOrNull { it.id == currentThreadId }?.cwd
+    }
 
     val filtered = remember(threads, query) {
         if (query.isBlank()) threads
@@ -209,7 +214,7 @@ fun WebuiSidebar(
 
                 Spacer(Modifier.height(4.dp))
 
-                // .thread-list{padding:0;flex:1}
+                // .thread-list{padding:0;flex:1} + .sidebar-project-group
                 if (filtered.isEmpty()) {
                     // .list-state{padding:24px 12px;color:faint;text-align:center}
                     Text(
@@ -221,13 +226,31 @@ fun WebuiSidebar(
                     )
                 } else {
                     LazyColumn(Modifier.fillMaxWidth()) {
-                        items(filtered, key = { it.id }) { thread ->
-                            ThreadItem(
-                                thread = thread,
-                                selected = thread.id == currentThreadId,
-                                onClick = { onSelectThread(thread.id) },
-                                onDelete = { onDeleteThread(thread.id) },
-                            )
+                        // 与 renderThreads() 一致：按 cwd 分组，当前项目优先，其余按最近活动排序
+                        val groups = filtered.groupBy { projectKey(it.cwd) }
+                        val ordered = groups.entries.sortedByDescending {
+                            it.value.maxOfOrNull { th -> th.updatedAt } ?: 0L
+                        }
+                        ordered.forEach { (key, list) ->
+                            val active = list.any { it.id == currentThreadId }
+                            val expanded = expandedProjects[key] ?: (active || key == projectKey(currentThreadCwd))
+                            item(key = "proj-" + key) {
+                                ProjectRow(
+                                    name = key,
+                                    expanded = expanded,
+                                    onToggle = { expandedProjects[key] = !expanded },
+                                )
+                            }
+                            if (expanded) {
+                                items(list, key = { it.id }) { thread ->
+                                    ThreadItem(
+                                        thread = thread,
+                                        selected = thread.id == currentThreadId,
+                                        onClick = { onSelectThread(thread.id) },
+                                        onDelete = { onDeleteThread(thread.id) },
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -420,6 +443,48 @@ private fun ThreadItem(
             contentAlignment = Alignment.Center,
         ) {
             WebuiIcon(Svg.x, Tokens.TextApp, 14.dp)
+        }
+    }
+}
+
+/** sidebarProjectKey(thread)：cwd 末段；无 cwd 归到 __tasks__ */
+private fun projectKey(cwd: String?): String {
+    if (cwd.isNullOrBlank()) return "__tasks__"
+    val tail = cwd.trimEnd('/').substringAfterLast('/')
+    return tail.ifBlank { cwd }
+}
+
+/** .sidebar-project-row{height:30px;gap:8px;padding:0 8px;border-radius:10px;font-size:14px} */
+@Composable
+private fun ProjectRow(name: String, expanded: Boolean, onToggle: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(30.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onToggle)
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        WebuiIcon(Svg.folderOpen, Tokens.TextApp, 16.dp)
+        Text(
+            name,
+            color = Tokens.Text,
+            fontSize = 14.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        // .sidebar-project-chevron{12px;opacity:.65} 展开时 rotate 90°
+        Box(Modifier.size(12.dp), contentAlignment = Alignment.Center) {
+            Row {
+                WebuiIcon(
+                    if (expanded) Svg.chevronDown else Svg.chevronRight,
+                    Tokens.TextApp,
+                    11.dp,
+                )
+            }
         }
     }
 }

@@ -32,6 +32,7 @@ data class ThreadInfo(
     val title: String,
     val updatedAt: Long,
     val model: String?,
+    val cwd: String? = null,
 )
 
 /**
@@ -696,6 +697,7 @@ class ChatViewModel : ViewModel() {
                 title = rawTitle.replace('\n', ' ').trim().take(90),
                 updatedAt = o.str("updatedAt")?.toLongOrNull() ?: 0L,
                 model = o.str("model"),
+                cwd = o.str("cwd"),
             )
         }.sortedByDescending { it.updatedAt }
         update { it.copy(threads = list) }
