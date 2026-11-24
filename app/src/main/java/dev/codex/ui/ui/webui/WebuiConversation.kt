@@ -267,8 +267,7 @@ private fun activityIcon(title: String): String = when (title) {
  */
 @Composable
 private fun ReasoningRow(block: Block.Think) {
-    var open by remember(block.key) { mutableStateOf(block.streaming) }
-    val text = block.text
+    var open by remember(block.key) { mutableStateOf(false) }
 
     Column(
         Modifier
@@ -301,16 +300,6 @@ private fun ReasoningRow(block: Block.Think) {
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Medium,
             )
-            if (text.isNotBlank()) {
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    "${text.length} 字",
-                    color = Tokens.Faint,
-                    fontSize = 9.5.sp,
-                    lineHeight = 18.sp,
-                    fontFamily = FontFamily.Monospace,
-                )
-            }
             Spacer(Modifier.weight(1f))
             WebuiIcon(
                 if (open) Svg.chevronDown else Svg.chevronRight,
@@ -320,6 +309,7 @@ private fun ReasoningRow(block: Block.Think) {
         }
 
         if (open) {
+            val text = block.text
             Box(
                 Modifier
                     .fillMaxWidth()
