@@ -115,6 +115,7 @@ fun WebuiApp(
     var sidebarOpen by remember { mutableStateOf(false) }
     var summaryOpen by remember { mutableStateOf(false) }
     var settingsOpen by remember { mutableStateOf(false) }
+    var sidePanelOpen by remember { mutableStateOf(false) }
     var folderOpen by remember { mutableStateOf(false) }
     var toastText by remember { mutableStateOf<String?>(null) }
 
@@ -192,7 +193,7 @@ fun WebuiApp(
                     }
                     TopAction(Svg.panelBottom, "Toggle terminal panel") { toastText = "终端面板需要 Termux 侧 PTY 支持" }
                     TopAction(Svg.info, "Toggle summary") { summaryOpen = true }
-                    TopAction(Svg.panelRight, "Toggle side panel") { toastText = "侧面板需要文件/审阅数据源" }
+                    TopAction(Svg.panelRight, "Toggle side panel") { sidePanelOpen = true }
                 }
             }
 
@@ -254,6 +255,13 @@ fun WebuiApp(
                     .background(Color(0x66000000))
                     .clickable { sidebarOpen = false }
             )
+            WebuiSidePanel(
+                visible = sidePanelOpen,
+                changeCount = 0,
+                onClose = { sidePanelOpen = false },
+                onAction = { toastText = it },
+            )
+
             // 设置 / 项目选择 / toast
             WebuiSettingsDialog(
                 visible = settingsOpen,
