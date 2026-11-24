@@ -78,7 +78,7 @@ fun SettingsSheet(
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .heightIn(max = panelMaxHeight)
-                .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+                .clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp))
                 .background(Tokens.Surface)
                 .pointerInput(Unit) { detectTapGestures { } }
                 .navigationBarsPadding()

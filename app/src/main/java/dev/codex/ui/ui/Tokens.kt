@@ -35,18 +35,18 @@ object Tokens {
     val Hairline = Color(0x14FFFFFF)
     val HairlineStrong = Color(0x26FFFFFF)
 
-    // 形状
-    val RadiusBubble = 24.dp
-    val RadiusBubbleTail = 6.dp
-    val RadiusCard = 16.dp
-    val RadiusChip = 999.dp
-    val RadiusField = 22.dp
+    // 形状：方正、小圆角，卡片靠 1dp 描边区分，而不是靠大圆角
+    val RadiusBubble = 10.dp
+    val RadiusBubbleTail = 2.dp
+    val RadiusCard = 8.dp
+    val RadiusChip = 8.dp
+    val RadiusField = 10.dp
 
-    // 间距
+    // 间距：8dp 网格
     val ScreenPadding = 16.dp
-    val BlockGap = 12.dp
-    val CardPaddingH = 14.dp
-    val CardPaddingV = 12.dp
+    val BlockGap = 8.dp
+    val CardPaddingH = 12.dp
+    val CardPaddingV = 10.dp
 
     // 字号（对应 Hermes Type.kt 的角色）
     val FontBody = 16.sp        // bodyLarge 16/24

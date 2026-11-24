@@ -19,7 +19,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         setContent {
-            CodexTheme {
+            // 固定暗色：所有渲染组件都按暗色令牌书写，跟随系统浅色会变成白底白字。
+            CodexTheme(dark = true) {
                 Box(
                     Modifier
                         .fillMaxSize()

@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -67,6 +68,7 @@ data class UiState(
 
 class ChatViewModel : ViewModel() {
     private val client = CodexClient("ws://127.0.0.1:8765")
+    private val sendMutex = Mutex()
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state.asStateFlow()
 
@@ -339,6 +341,8 @@ class ChatViewModel : ViewModel() {
     fun send(text: String) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return
+        // 防双击：上一次提交还在飞行中就丢弃这一次，否则会同时 thread/start + turn/start 两条。
+        if (!sendMutex.tryLock()) return
 
         val optimisticKey = "local-${++localSeq}"
         update {
@@ -384,6 +388,8 @@ class ChatViewModel : ViewModel() {
                 if (newTurn != null) update { it.copy(turnId = newTurn) }
             } catch (e: Exception) {
                 update { it.copy(error = e.message ?: "发送失败") }
+            } finally {
+                sendMutex.unlock()
             }
         }
     }
