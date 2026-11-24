@@ -17,7 +17,20 @@ android {
         versionName = "0.1.0"
     }
 
+    signingConfigs {
+        // 固定 debug 签名：CI 每次重建的 debug keystore 都不同，签名一变就无法覆盖安装。
+        create("fixed") {
+            storeFile = file("debug.p12")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("fixed")
+        }
         release {
             isMinifyEnabled = false
         }
