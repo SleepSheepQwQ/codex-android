@@ -116,6 +116,7 @@ fun WebuiApp(
     var summaryOpen by remember { mutableStateOf(false) }
     var settingsOpen by remember { mutableStateOf(false) }
     var sidePanelOpen by remember { mutableStateOf(false) }
+    var bottomPanelOpen by remember { mutableStateOf(false) }
     var folderOpen by remember { mutableStateOf(false) }
     var toastText by remember { mutableStateOf<String?>(null) }
 
@@ -191,7 +192,7 @@ fun WebuiApp(
                     TopAction(Svg.panelLeft, "Toggle sidebar") {
                         sidebarOpen = !sidebarOpen
                     }
-                    TopAction(Svg.panelBottom, "Toggle terminal panel") { toastText = "终端面板需要 Termux 侧 PTY 支持" }
+                    TopAction(Svg.panelBottom, "Toggle terminal panel") { bottomPanelOpen = !bottomPanelOpen }
                     TopAction(Svg.info, "Toggle summary") { summaryOpen = true }
                     TopAction(Svg.panelRight, "Toggle side panel") { sidePanelOpen = true }
                 }
@@ -203,6 +204,16 @@ fun WebuiApp(
                     blocks = blocks,
                     onDecision = onDecision,
                     modifier = Modifier.fillMaxSize(),
+                )
+            }
+
+            // ---------- .bottom-panel（grid row 3，高度 min(34vh,300px)） ----------
+            if (bottomPanelOpen) {
+                val screenH = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp
+                WebuiBottomPanel(
+                    height = minOf(screenH * 0.34f, 300.dp),
+                    onClose = { bottomPanelOpen = false },
+                    onAction = { toastText = it },
                 )
             }
 
