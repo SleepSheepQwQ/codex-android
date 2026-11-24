@@ -321,7 +321,6 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             is CodexEvent.Note -> onNote(event.method, event.params)
 
             is CodexEvent.Ask -> {
-                if (!eventMatchesActiveThread(event.params)) return
                 if (event.method !in SupportedApprovalMethods) {
                     client.respondError(
                         event.id,
@@ -339,6 +338,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     params = event.params,
                 )
                 if (_state.value.permission == "full-access" && autoAccept(block)) return
+                if (!eventMatchesActiveThread(event.params)) return
                 update { it.copy(blocks = it.blocks + block) }
             }
         }
