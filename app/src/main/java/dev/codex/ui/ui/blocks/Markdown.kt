@@ -71,11 +71,11 @@ private sealed interface MdBlock {
     data class Image(val alt: String, val source: String) : MdBlock
 }
 
-private val headingLine = Regex("^(#{1,6})\\s+(.*)$")
-private val ulLine = Regex("^(\\s*)[-*+]\\s+(.*)$")
-private val olLine = Regex("^(\\s*)(\\d+)[.)]\\s+(.*)$")
-private val hrLine = Regex("^\\s{0,3}([-*_])\\1{2,}\\s*$")
-private val quoteLine = Regex("^\\s*>\\s?(.*)$")
+private val headingLine = Regex("""^(#{1,6})\s+(.*)$""")
+private val ulLine = Regex("""^(\s*)[-*+]\s+(.*)$""")
+private val olLine = Regex("""^(\s*)(\d+)[.)]\s+(.*)$""")
+private val hrLine = Regex("""^\s{0,3}([-*_])\1{2,}\s*$""")
+private val quoteLine = Regex("""^\s*>\s?(.*)$""")
 private val imageToken = Regex("""!\[([^\]]*)]\(([^)\s]+)(?:\s+"[^"]*")?\)""")
 private val codexFileCitation = Regex(""":codex-file-citation\{([^}\r\n]*)}""", RegexOption.IGNORE_CASE)
 private val citationPathAttribute = Regex("""\bpath\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s}]+))""")
