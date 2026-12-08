@@ -1585,12 +1585,12 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /** web 的 `/api/files/search`：在 cwd 下递归搜索文件/目录名，含 query 即命中，限 30 条。 */
-    suspend fun searchFiles(cwd: String, query: String): List<FileSearchItem> = runCatching {
-        if (cwd.isBlank() || query.isBlank()) return@runCatching emptyList()
+    suspend fun searchFiles(cwd: String, query: String): List<FileSearchItem> = try {
+        if (cwd.isBlank() || query.isBlank()) return emptyList()
         val q = query.lowercase()
         val results = mutableListOf<FileSearchItem>()
         val seenDirs = mutableSetOf<String>()
-        fun walk(dir: String, depth: Int) {
+        suspend fun walk(dir: String, depth: Int) {
             if (depth > 3 || results.size >= 30 || !seenDirs.add(dir)) return
             val entries = client.call(
                 "fs/readDirectory",
@@ -1614,7 +1614,9 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         }
         walk(cwd, 0)
         results
-    }.getOrDefault(emptyList())
+    } catch (_: Exception) {
+        emptyList()
+    }
 
     fun chooseModel(model: ModelInfo) {
         val effort = model.defaultEffort ?: model.efforts.firstOrNull()

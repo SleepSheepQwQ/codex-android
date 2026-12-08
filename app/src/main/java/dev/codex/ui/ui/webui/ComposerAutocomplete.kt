@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.minHeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -56,7 +55,7 @@ data class AppliedSuggestion(
 /** 光标位置：web 按光标取前缀；移动端按尾取（等价于光标在末尾）。 */
 fun matchAutocomplete(text: String): AutocompleteMatch? {
     val before = text.trimStart()
-    val slash = Regex("^\/([^\s\/]*)\$").matchEntire(before)
+    val slash = Regex("""^\/([^\s\/]*)\$""").matchEntire(before)
     if (slash != null) {
         val start = text.length - before.length
         return AutocompleteMatch("slash", slash.groupValues[1], start, text.length)
@@ -174,7 +173,7 @@ private fun AutocompleteRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .minHeight(48.dp)
+            .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(7.dp))
             .background(if (selected) Tokens.Hover else Color.Transparent)
             .clickable(onClick = onClick)

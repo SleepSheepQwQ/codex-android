@@ -150,7 +150,7 @@ fun WebuiApp(
     var bottomPanelOpen by remember { mutableStateOf(false) }
     var folderOpen by remember { mutableStateOf(false) }
     var fullAccessConfirm by remember { mutableStateOf(false) }
-    var reviewInitialTab by remember { mutableStateOf<String?>() }
+    var reviewInitialTab by remember { mutableStateOf<String?>(null) }
     var modelMenuTrigger by remember { mutableStateOf(0) }
     var planMode by remember { mutableStateOf(false) }
     var toastText by remember { mutableStateOf<String?>(null) }
