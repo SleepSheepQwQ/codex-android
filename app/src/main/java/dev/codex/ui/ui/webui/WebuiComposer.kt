@@ -338,7 +338,7 @@ fun WebuiComposer(
         Column(
             Modifier
                 .fillMaxWidth()
-                .onGloballyPositioned { formTopLeft = it.positionInWindow() }
+                .onGloballyPositioned { formTopLeft = IntOffset(it.positionInWindow().x.roundToInt(), it.positionInWindow().y.roundToInt()) }
                 .clip(RoundedCornerShape(Tokens.RadiusComposer))
                 .background(ComposerBg)
                 .roundFrame(
