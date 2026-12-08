@@ -1,5 +1,6 @@
 package dev.codex.ui.ui.webui
 
+import kotlin.math.roundToInt
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
