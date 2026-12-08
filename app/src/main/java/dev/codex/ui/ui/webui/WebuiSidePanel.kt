@@ -39,6 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
 import dev.codex.ui.SideTask
 import dev.codex.ui.ui.Tokens
 import dev.codex.ui.ui.canvas.ruleBottom
@@ -311,10 +312,20 @@ private fun ReviewEmpty() {
 
 @Composable
 private fun ReviewBody(changeCount: Int, diff: String, onUndoPatch: () -> Unit) {
+    val context = LocalContext.current
     val files = remember(diff) { parseDiffFiles(diff) }
-    var mode by remember(diff) { mutableStateOf("unified") }
-    var expandedAll by remember(diff) { mutableStateOf(true) }
-    var expanded by remember(diff) { mutableStateOf(files.map { true }) }
+    var mode by remember {
+        mutableStateOf(ReviewPrefs.loadMode(context))
+    }
+    var wrap by remember {
+        mutableStateOf(ReviewPrefs.loadWrap(context))
+    }
+    var expandedAll by remember {
+        mutableStateOf(ReviewPrefs.loadExpanded(context))
+    }
+    var expanded by remember {
+        mutableStateOf(files.map { ReviewPrefs.loadExpanded(context) })
+    }
 
     Column(
         Modifier
@@ -330,10 +341,16 @@ private fun ReviewBody(changeCount: Int, diff: String, onUndoPatch: () -> Unit) 
             Text("$changeCount 个文件", color = Tokens.Muted, fontSize = 11.sp, modifier = Modifier.weight(1f))
             ReviewToolButton(if (mode == "split") "统一" else "分屏") {
                 mode = if (mode == "split") "unified" else "split"
+                ReviewPrefs.saveMode(context, mode)
+            }
+            ReviewToolButton(if (wrap) "取消换行" else "自动换行") {
+                wrap = !wrap
+                ReviewPrefs.saveWrap(context, wrap)
             }
             ReviewToolButton(if (expandedAll) "全部折叠" else "全部展开") {
                 expandedAll = !expandedAll
                 expanded = files.map { expandedAll }
+                ReviewPrefs.saveExpanded(context, expandedAll)
             }
             ReviewToolButton("撤销") { onUndoPatch() }
         }
@@ -344,6 +361,7 @@ private fun ReviewBody(changeCount: Int, diff: String, onUndoPatch: () -> Unit) 
                     file = file,
                     open = open,
                     mode = mode,
+                    wrap = wrap,
                     onToggle = {
                         expanded = expanded.mapIndexed { i, v -> if (i == index) !v else v }
                     },
@@ -353,6 +371,33 @@ private fun ReviewBody(changeCount: Int, diff: String, onUndoPatch: () -> Unit) 
                 Text("没有可审阅的变更。", color = Tokens.TextAppTertiary, fontSize = 12.sp)
             }
         }
+    }
+}
+
+/** web 的 reviewPreferences（localStorage 持久化）。 */
+private object ReviewPrefs {
+    private fun prefs(context: android.content.Context) =
+        context.getSharedPreferences("codex_review_prefs", android.content.Context.MODE_PRIVATE)
+
+    fun loadMode(context: android.content.Context): String =
+        prefs(context).getString("mode", "unified") ?: "unified"
+
+    fun loadWrap(context: android.content.Context): Boolean =
+        prefs(context).getBoolean("wrap", false)
+
+    fun loadExpanded(context: android.content.Context): Boolean =
+        prefs(context).getBoolean("expanded", true)
+
+    fun saveMode(context: android.content.Context, mode: String) {
+        prefs(context).edit().putString("mode", mode).apply()
+    }
+
+    fun saveWrap(context: android.content.Context, wrap: Boolean) {
+        prefs(context).edit().putBoolean("wrap", wrap).apply()
+    }
+
+    fun saveExpanded(context: android.content.Context, expanded: Boolean) {
+        prefs(context).edit().putBoolean("expanded", expanded).apply()
     }
 }
 
@@ -376,8 +421,11 @@ private fun DiffFile(
     file: DiffFileData,
     open: Boolean,
     mode: String,
+    wrap: Boolean,
     onToggle: () -> Unit,
 ) {
+    val additions = file.lines.count { it.kind == "add" }
+    val deletions = file.lines.count { it.kind == "del" }
     Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
         Row(
             Modifier
@@ -398,12 +446,22 @@ private fun DiffFile(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
+            if (additions > 0 || deletions > 0) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (additions > 0) {
+                        Text("+$additions", color = Tokens.Success, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                    }
+                    if (deletions > 0) {
+                        Text("-$deletions", color = Tokens.Danger, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                    }
+                }
+            }
         }
         if (open) {
             if (mode == "split") {
                 SplitDiff(file.lines)
             } else {
-                UnifiedDiff(file.lines)
+                UnifiedDiff(file.lines, wrap)
             }
         }
     }
@@ -411,7 +469,7 @@ private fun DiffFile(
 
 /** 统一 diff：每行带背景色。 */
 @Composable
-private fun UnifiedDiff(lines: List<DiffLine>) {
+private fun UnifiedDiff(lines: List<DiffLine>, wrap: Boolean) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -436,6 +494,8 @@ private fun UnifiedDiff(lines: List<DiffLine>) {
                 fontSize = 10.5.sp,
                 lineHeight = 17.sp,
                 fontFamily = FontFamily.Monospace,
+                maxLines = if (wrap) Int.MAX_VALUE else 1,
+                overflow = TextOverflow.Visible,
                 modifier = Modifier.fillMaxWidth().background(background).padding(horizontal = 8.dp, vertical = 1.dp),
             )
         }
