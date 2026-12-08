@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
@@ -1151,6 +1152,99 @@ private fun ShortcutRow(label: String, keys: String) {
                 .padding(horizontal = 6.dp, vertical = 3.dp)
         ) {
             Text(keys, color = Tokens.TextApp, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+        }
+    }
+}
+
+/** web 的 #fullAccessDialog：开启完全访问前的风险确认。 */
+@Composable
+fun FullAccessConfirmDialog(
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val strings = LocalWebuiStrings.current
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(20.dp)
+                .clickable(onClick = onDismiss),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Tokens.Surface)
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    WebuiIcon(Svg.triangleAlert, Tokens.Danger, 20.dp)
+                    Text(
+                        strings.turnOnFullAccess,
+                        color = Tokens.TextStrong,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Text(
+                    strings.fullAccessDescription,
+                    color = Tokens.Muted,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    FullAccessRiskRow(Svg.file, strings.filesFolders, strings.filesFoldersDesc)
+                    FullAccessRiskRow(Svg.terminal, strings.terminalCommands, strings.terminalCommandsDesc)
+                    FullAccessRiskRow(Svg.globe, strings.internetApps, strings.internetAppsDesc)
+                }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier
+                            .clip(CircleShape)
+                            .clickable(onClick = onDismiss)
+                            .padding(horizontal = 14.dp, vertical = 7.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(strings.cancel, color = Tokens.Text, fontSize = 12.sp)
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Box(
+                        Modifier
+                            .clip(CircleShape)
+                            .clickable(onClick = onConfirm)
+                            .background(Tokens.Danger)
+                            .padding(horizontal = 14.dp, vertical = 7.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(strings.confirm, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FullAccessRiskRow(icon: String, title: String, description: String) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        WebuiIcon(icon, Tokens.Muted, 16.dp)
+        Column(Modifier.weight(1f)) {
+            Text(title, color = Tokens.TextStrong, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            Text(description, color = Tokens.TextAppTertiary, fontSize = 11.sp, lineHeight = 16.sp)
         }
     }
 }

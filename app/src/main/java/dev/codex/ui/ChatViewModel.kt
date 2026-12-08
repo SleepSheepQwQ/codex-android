@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import dev.codex.ui.codex.CodexClient
 import dev.codex.ui.codex.CodexEvent
 import dev.codex.ui.codex.RequestId
+import dev.codex.ui.ui.webui.FileSearchItem
 import dev.codex.ui.codex.int
 import dev.codex.ui.codex.obj
 import dev.codex.ui.codex.str
@@ -1582,6 +1583,38 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             onResult(result)
         }
     }
+
+    /** web 的 `/api/files/search`：在 cwd 下递归搜索文件/目录名，含 query 即命中，限 30 条。 */
+    suspend fun searchFiles(cwd: String, query: String): List<FileSearchItem> = runCatching {
+        if (cwd.isBlank() || query.isBlank()) return@runCatching emptyList()
+        val q = query.lowercase()
+        val results = mutableListOf<FileSearchItem>()
+        val seenDirs = mutableSetOf<String>()
+        fun walk(dir: String, depth: Int) {
+            if (depth > 3 || results.size >= 30 || !seenDirs.add(dir)) return
+            val entries = client.call(
+                "fs/readDirectory",
+                buildJsonObject { put("path", dir) },
+                15_000,
+            )["entries"]?.let { it as? JsonArray }
+                ?.mapNotNull { it as? JsonObject }
+                ?: emptyList()
+            for (entry in entries) {
+                val name = entry.str("fileName") ?: continue
+                val isDir = (entry["isDirectory"] as? JsonPrimitive)?.content == "true"
+                if (name.lowercase().contains(q)) {
+                    val path = if (dir.endsWith("/")) "$dir$name" else "$dir/$name"
+                    results += FileSearchItem(if (isDir) "folder" else "file", path)
+                    if (results.size >= 30) return
+                }
+                if (isDir && name.firstOrNull() != '.') {
+                    walk(if (dir.endsWith("/")) "$dir$name" else "$dir/$name", depth + 1)
+                }
+            }
+        }
+        walk(cwd, 0)
+        results
+    }.getOrDefault(emptyList())
 
     fun chooseModel(model: ModelInfo) {
         val effort = model.defaultEffort ?: model.efforts.firstOrNull()

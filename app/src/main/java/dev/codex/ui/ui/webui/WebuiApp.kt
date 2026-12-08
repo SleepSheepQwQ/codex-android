@@ -72,6 +72,7 @@ import dev.codex.ui.WebuiNotifications
 import dev.codex.ui.codex.RequestId
 import dev.codex.ui.ui.Tokens
 import dev.codex.ui.ui.canvas.ruleBottom
+import dev.codex.ui.ui.webui.FileSearchItem
 import dev.codex.ui.ui.canvas.ruleTop
 
 /**
@@ -116,6 +117,7 @@ fun WebuiApp(
     onFolderPicked: (String) -> Unit = {},
     onProjectlessPicked: () -> Unit = {},
     onListFolders: (String, (Result<List<String>>) -> Unit) -> Unit = { _, _ -> },
+    searchFiles: suspend (String, String) -> List<FileSearchItem> = { _, _ -> emptyList() },
     projectLabel: String = "Tasks",
     permission: String = "ask",
     effort: String? = null,
@@ -147,6 +149,9 @@ fun WebuiApp(
     var sidePanelOpen by remember { mutableStateOf(false) }
     var bottomPanelOpen by remember { mutableStateOf(false) }
     var folderOpen by remember { mutableStateOf(false) }
+    var fullAccessConfirm by remember { mutableStateOf(false) }
+    var reviewInitialTab by remember { mutableStateOf<String?>() }
+    var modelMenuTrigger by remember { mutableStateOf(0) }
     var planMode by remember { mutableStateOf(false) }
     var toastText by remember { mutableStateOf<String?>(null) }
     var autoReviewEnabled by remember {
@@ -433,6 +438,10 @@ fun WebuiApp(
                     onDecision = { id, d ->
                         if (!onDecision(id, d)) toastText = "审批发送失败，请重试"
                     },
+                    onOpenReview = {
+                        sidePanelOpen = true
+                        reviewInitialTab = "review"
+                    },
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -478,15 +487,34 @@ fun WebuiApp(
                                 toastText = strings.tr("“代我审批”已在设置中隐藏", "Approve for me is hidden in Settings")
                             id == "full-access" && !fullAccessEnabled ->
                                 toastText = strings.tr("“完全访问权限”已在设置中隐藏", "Full access is hidden in Settings")
+                            id == "full-access" && fullAccessEnabled ->
+                                fullAccessConfirm = true
                             else -> onPickPermission(id)
                         }
                     },
+                    threads = threads,
+                    currentThreadId = currentThreadId,
+                    cwd = threadPath,
+                    searchFiles = searchFiles,
+                    modelMenuTrigger = modelMenuTrigger,
+                    onModelMenuConsumed = { modelMenuTrigger = 0 },
+                    onOpenThread = { id -> onSelectThread(id) },
+                    onOpenFolder = { folderOpen = true },
+                    onOpenProjectless = onProjectlessPicked,
+                    onCompact = onCompact,
+                    onStatus = onTaskStatus,
+                    onMcpStatus = onMcpStatus,
                     projectLabel = projectLabel,
                     showProject = currentThreadId == null,
                     usagePercent = usagePercent,
                     autoReviewVisible = autoReviewEnabled,
                     fullAccessVisible = fullAccessEnabled,
-                    onAdd = { filePicker.launch("*/*") },
+                    onAdd = {
+                        toastText = strings.tr(
+                            "附件需要原生桌面附件桥。",
+                            "File attachments require the native desktop attachment bridge.",
+                        )
+                    },
                     onProject = { folderOpen = true },
                     onSlashCommand = { command ->
                         toastText = when (command) {
@@ -546,12 +574,19 @@ fun WebuiApp(
                 changeCount = reviewFileCount,
                 reviewDiff = reviewDiff,
                 sideTasks = sideTasks,
-                onClose = { sidePanelOpen = false },
+                onClose = {
+                    sidePanelOpen = false
+                    reviewInitialTab = null
+                },
                 onOpenSideTask = { id ->
                     sidePanelOpen = false
                     onSelectThread(id)
                 },
                 onOpenFiles = { folderOpen = true },
+                onUndoPatch = {
+                    toastText = strings.tr("撤销暂不支持（app-server 未暴露接口）", "Undo is not supported by app-server")
+                },
+                initialTab = reviewInitialTab ?: "launcher",
                 onAction = { toastText = it },
             )
         }
@@ -598,6 +633,13 @@ fun WebuiApp(
         }
 
         // 对话框不依赖任何抽屉的可见状态。
+        FullAccessConfirmDialog(
+            onConfirm = {
+                fullAccessConfirm = false
+                onPickPermission("full-access")
+            },
+            onDismiss = { fullAccessConfirm = false },
+        )
         WebuiSettingsDialog(
             visible = settingsOpen,
             modelLabel = modelLabel,

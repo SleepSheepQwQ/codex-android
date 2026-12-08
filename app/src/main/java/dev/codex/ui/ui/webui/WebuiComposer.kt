@@ -57,6 +57,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -64,6 +67,7 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import dev.codex.ui.ModelInfo
+import dev.codex.ui.ThreadInfo
 import dev.codex.ui.ui.Tokens
 
 /**
@@ -118,6 +122,18 @@ fun WebuiComposer(
     onProject: () -> Unit = {},
     onMic: () -> Unit = {},
     onSlashCommand: (String) -> Unit = {},
+    threads: List<ThreadInfo> = emptyList(),
+    currentThreadId: String? = null,
+    cwd: String = "",
+    searchFiles: suspend (String, String) -> List<FileSearchItem> = { _, _ -> emptyList() },
+    onOpenThread: (String) -> Unit = {},
+    onOpenFolder: () -> Unit = {},
+    onOpenProjectless: () -> Unit = {},
+    onCompact: () -> Unit = {},
+    onStatus: () -> Unit = {},
+    onMcpStatus: () -> Unit = {},
+    modelMenuTrigger: Int = 0,
+    onModelMenuConsumed: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val strings = LocalWebuiStrings.current
@@ -138,6 +154,127 @@ fun WebuiComposer(
     val modelMenuWidth = minOf(224.dp, screenWidth - 16.dp)
     // base: max-height:min(420px,70vh)；手机断点：max-height:55vh
     val menuMaxHeight = minOf(420.dp, screenHeight * 0.55f)
+
+    // ---------- 自动补全（web 的 .composer-autocomplete） ----------
+    var autocompleteMatch by remember(input) { mutableStateOf(matchAutocomplete(input)) }
+    var autocompleteItems by remember { mutableStateOf<List<AutocompleteItem>>(emptyList()) }
+    var autocompleteSelected by remember { mutableStateOf(0) }
+    var autocompleteMessage by remember { mutableStateOf("") }
+    var searchRequest by remember { mutableStateOf(0) }
+    var formTopLeft by remember { mutableStateOf<IntOffset?>(null) }
+    var modelMenuTrigger by remember { mutableStateOf(0) }
+    LaunchedEffect(modelMenuTrigger) {
+        if (modelMenuTrigger > 0) {
+            modelMenuTrigger = 0
+            openMenu = ComposerMenu.Model
+        }
+    }
+    LaunchedEffect(input, cwd, currentThreadId) {
+        val match = matchAutocomplete(input)
+        autocompleteMatch = match
+        if (match == null) {
+            autocompleteItems = emptyList()
+            autocompleteMessage = ""
+            return@LaunchedEffect
+        }
+        autocompleteSelected = 0
+        when (match.type) {
+            "slash" -> {
+                val q = match.query.lowercase()
+                autocompleteItems = slashCommandCatalog(currentThreadId != null)
+                    .filter { it.id.contains(q) || it.title.lowercase().contains(q) }
+                autocompleteMessage = ""
+            }
+            "mention" -> {
+                val query = match.query.trim()
+                if (query.isEmpty()) {
+                    autocompleteItems = if (currentThreadId == null) {
+                        listOf(AutocompleteItem("choose-project", "action", "选择项目", "选择项目以提及文件", "folderOpen"))
+                    } else emptyList()
+                    autocompleteMessage = if (currentThreadId == null) "" else strings.typeToSearchFiles
+                    return@LaunchedEffect
+                }
+                val request = ++searchRequest
+                autocompleteItems = emptyList()
+                autocompleteMessage = strings.searchingFiles
+                val files = runCatching { searchFiles(cwd, query) }.getOrDefault(emptyList())
+                if (request != searchRequest) return@LaunchedEffect
+                autocompleteItems = mentionCandidates(query, threads, files, currentThreadId == null)
+                autocompleteMessage = if (autocompleteItems.isEmpty()) strings.noFilesOrTasks else ""
+            }
+        }
+    }
+
+    fun applyAutocomplete(index: Int) {
+        val match = autocompleteMatch ?: return
+        val item = autocompleteItems.getOrNull(index) ?: return
+        when (item.source) {
+            "action" -> {
+                if (item.id == "choose-project") onOpenFolder()
+                autocompleteMatch = null
+                autocompleteItems = emptyList()
+            }
+            "file", "folder" -> {
+                val applied = applySuggestion(input, match, "@${item.path}")
+                onInput(applied.text)
+                autocompleteMatch = null
+                autocompleteItems = emptyList()
+            }
+            "task" -> {
+                val applied = applySuggestion(input, match, "@${item.title}")
+                onInput(applied.text)
+                autocompleteMatch = null
+                autocompleteItems = emptyList()
+                onOpenThread(item.threadId)
+            }
+            else -> {
+                when (item.id) {
+                    "init" -> {
+                        val applied = applySuggestion(input, match, "/init")
+                        onInput(applied.text)
+                        autocompleteMatch = null
+                        autocompleteItems = emptyList()
+                    }
+                    "plan" -> {
+                        onInput("")
+                        autocompleteMatch = null
+                        autocompleteItems = emptyList()
+                        onSlashCommand("plan")
+                    }
+                    "model", "reasoning" -> {
+                        onInput("")
+                        autocompleteMatch = null
+                        autocompleteItems = emptyList()
+                        modelMenuTrigger++
+                    }
+                    "project" -> {
+                        onInput("")
+                        autocompleteMatch = null
+                        autocompleteItems = emptyList()
+                        onOpenFolder()
+                    }
+                    "mcp" -> {
+                        onInput("")
+                        autocompleteMatch = null
+                        autocompleteItems = emptyList()
+                        onMcpStatus()
+                    }
+                    "compact" -> {
+                        onInput("")
+                        autocompleteMatch = null
+                        autocompleteItems = emptyList()
+                        onCompact()
+                    }
+                    "status" -> {
+                        onInput("")
+                        autocompleteMatch = null
+                        autocompleteItems = emptyList()
+                        onStatus()
+                    }
+                }
+            }
+        }
+    }
 
     val currentModel = models.firstOrNull { it.label == modelLabel }
     val effortOptions = currentModel?.efforts?.takeIf { it.isNotEmpty() }
@@ -168,6 +305,9 @@ fun WebuiComposer(
                 onInput("")
                 onProject()
             }
+            "init" -> {
+                onInput("")
+            }
             "plan", "mcp", "compact", "status" -> {
                 onInput("")
                 onSlashCommand(command)
@@ -191,6 +331,7 @@ fun WebuiComposer(
         Column(
             Modifier
                 .fillMaxWidth()
+                .onGloballyPositioned { formTopLeft = it.positionInWindow() }
                 .clip(RoundedCornerShape(Tokens.RadiusComposer))
                 .background(ComposerBg)
                 .roundFrame(
@@ -244,6 +385,24 @@ fun WebuiComposer(
                     }
                 },
             )
+
+            // ---------- .composer-autocomplete（浮在输入框上方） ----------
+            if (autocompleteMatch != null && (autocompleteItems.isNotEmpty() || autocompleteMessage.isNotBlank())) {
+                Popup(
+                    popupPositionProvider = AutocompleteAbove(formTopLeft),
+                    onDismissRequest = { autocompleteMatch = null },
+                    properties = PopupProperties(focusable = true),
+                ) {
+                    ComposerAutocomplete(
+                        match = autocompleteMatch,
+                        items = autocompleteItems,
+                        message = autocompleteMessage,
+                        selected = autocompleteSelected,
+                        onSelected = { applyAutocomplete(it) },
+                        onDismiss = { autocompleteMatch = null },
+                    )
+                }
+            }
 
             // ---------- .composer-footer ----------
             Row(
@@ -822,3 +981,19 @@ private val PermissionModes = listOf(
     ),
 )
 
+
+/** 自动补全浮层定位：贴在 form.composer 上方 8px（web 的 bottom:calc(100% + 8px)）。 */
+private class AutocompleteAbove(
+    private val anchor: IntOffset?,
+) : PopupPositionProvider {
+    override fun calculatePosition(
+        anchorBounds: IntRect,
+        windowSize: IntSize,
+        layoutDirection: LayoutDirection,
+        popupSize: IntSize,
+    ): IntOffset {
+        val top = anchor ?: return IntOffset(0, 0)
+        val y = (top.y - popupSize.height - 8).coerceAtLeast(0)
+        return IntOffset(top.x.coerceAtLeast(0), y)
+    }
+}

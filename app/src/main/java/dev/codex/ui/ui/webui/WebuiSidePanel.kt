@@ -11,10 +11,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -32,6 +34,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -58,14 +62,16 @@ fun WebuiSidePanel(
     changeCount: Int,
     reviewDiff: String? = null,
     sideTasks: List<SideTask> = emptyList(),
+    onUndoPatch: () -> Unit = {},
     onClose: () -> Unit,
     onOpenSideTask: (String) -> Unit = {},
     onOpenFiles: () -> Unit = {},
     onAction: (String) -> Unit,
+    initialTab: String = "launcher",
 ) {
     if (!visible) return
 
-    var tab by remember { mutableStateOf("launcher") }
+    var tab by remember { mutableStateOf(initialTab) }
 
     Column(
         Modifier
@@ -146,7 +152,7 @@ fun WebuiSidePanel(
             "browser" -> WebuiBrowserPane()
             "terminal" -> TerminalUnavailable()
             "files" -> FilesUtility(onOpenFiles)
-            else -> if (reviewDiff.isNullOrBlank()) ReviewEmpty() else ReviewBody(changeCount, reviewDiff)
+            else -> if (reviewDiff.isNullOrBlank()) ReviewEmpty() else ReviewBody(changeCount, reviewDiff, onUndoPatch)
         }
     }
 }
@@ -304,68 +310,230 @@ private fun ReviewEmpty() {
 }
 
 @Composable
-private fun ReviewBody(changeCount: Int, diff: String) {
-    val horizontal = rememberScrollState()
-    var wrap by remember(diff) { mutableStateOf(false) }
+private fun ReviewBody(changeCount: Int, diff: String, onUndoPatch: () -> Unit) {
+    val files = remember(diff) { parseDiffFiles(diff) }
+    var mode by remember(diff) { mutableStateOf("unified") }
+    var expandedAll by remember(diff) { mutableStateOf(true) }
+    var expanded by remember(diff) { mutableStateOf(files.map { true }) }
+
     Column(
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 8.dp, vertical = 10.dp),
     ) {
+        // .change-summary：文件数 + 换行/分屏/展开/撤销
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                "$changeCount 个文件",
-                color = Tokens.Muted,
-                fontSize = 11.sp,
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                if (wrap) "不换行" else "自动换行",
-                color = Tokens.TextSecondary,
-                fontSize = 10.sp,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .clickable { wrap = !wrap }
-                    .padding(horizontal = 7.dp, vertical = 4.dp),
-            )
+            Text("$changeCount 个文件", color = Tokens.Muted, fontSize = 11.sp, modifier = Modifier.weight(1f))
+            ReviewToolButton(if (mode == "split") "统一" else "分屏") {
+                mode = if (mode == "split") "unified" else "split"
+            }
+            ReviewToolButton(if (expandedAll) "全部折叠" else "全部展开") {
+                expandedAll = !expandedAll
+                expanded = files.map { expandedAll }
+            }
+            ReviewToolButton("撤销") { onUndoPatch() }
         }
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .horizontalScroll(horizontal)
-                .background(Tokens.Bg)
-                .padding(vertical = 6.dp),
-        ) {
-            diff.replace("\r\n", "\n").lineSequence().forEach { line ->
-                val background = when {
-                    line.startsWith("+") && !line.startsWith("+++") -> Color(0x1F3FB950)
-                    line.startsWith("-") && !line.startsWith("---") -> Color(0x1FEF5350)
-                    line.startsWith("diff --git ") || line.startsWith("@@") -> Tokens.Hover
-                    else -> Color.Transparent
-                }
-                Text(
-                    text = line.ifEmpty { " " },
-                    color = when {
-                        line.startsWith("+") && !line.startsWith("+++") -> Tokens.Success
-                        line.startsWith("-") && !line.startsWith("---") -> Tokens.Danger
-                        line.startsWith("diff --git ") -> Tokens.TextStrong
-                        else -> Tokens.Text
+        Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+            files.forEachIndexed { index, file ->
+                val open = expanded.getOrElse(index) { true }
+                DiffFile(
+                    file = file,
+                    open = open,
+                    mode = mode,
+                    onToggle = {
+                        expanded = expanded.mapIndexed { i, v -> if (i == index) !v else v }
                     },
-                    fontSize = 10.5.sp,
-                    lineHeight = 17.sp,
-                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                    softWrap = wrap,
-                    modifier = (if (wrap) Modifier.fillMaxWidth() else Modifier)
-                        .background(background)
-                        .padding(horizontal = 8.dp, vertical = 1.dp),
                 )
+            }
+            if (files.isEmpty()) {
+                Text("没有可审阅的变更。", color = Tokens.TextAppTertiary, fontSize = 12.sp)
             }
         }
     }
+}
+
+/** .change-summary 的小工具按钮（10px，胶囊）。 */
+@Composable
+private fun ReviewToolButton(label: String, onClick: () -> Unit) {
+    Text(
+        label,
+        color = Tokens.TextSecondary,
+        fontSize = 10.sp,
+        modifier = Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 7.dp, vertical = 4.dp),
+    )
+}
+
+/** 单个文件的 diff 区块（可折叠，统一/分屏）。 */
+@Composable
+private fun DiffFile(
+    file: DiffFileData,
+    open: Boolean,
+    mode: String,
+    onToggle: () -> Unit,
+) {
+    Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(7.dp))
+                .clickable(onClick = onToggle)
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(if (open) "▾" else "▸", color = Tokens.Muted, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+            Spacer(Modifier.width(6.dp))
+            Text(
+                file.path,
+                color = Tokens.Text,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        if (open) {
+            if (mode == "split") {
+                SplitDiff(file.lines)
+            } else {
+                UnifiedDiff(file.lines)
+            }
+        }
+    }
+}
+
+/** 统一 diff：每行带背景色。 */
+@Composable
+private fun UnifiedDiff(lines: List<DiffLine>) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(Tokens.Bg)
+            .padding(vertical = 6.dp),
+    ) {
+        lines.forEach { line ->
+            val background = when {
+                line.kind == "add" -> Color(0x1F3FB950)
+                line.kind == "del" -> Color(0x1FEF5350)
+                line.kind == "meta" -> Tokens.Hover
+                else -> Color.Transparent
+            }
+            Text(
+                line.text.ifEmpty { " " },
+                color = when (line.kind) {
+                    "add" -> Tokens.Success
+                    "del" -> Tokens.Danger
+                    "meta" -> Tokens.TextStrong
+                    else -> Tokens.Text
+                },
+                fontSize = 10.5.sp,
+                lineHeight = 17.sp,
+                fontFamily = FontFamily.Monospace,
+                modifier = Modifier.fillMaxWidth().background(background).padding(horizontal = 8.dp, vertical = 1.dp),
+            )
+        }
+    }
+}
+
+/** 分屏 diff：左旧右新，按行对齐。 */
+@Composable
+private fun SplitDiff(lines: List<DiffLine>) {
+    val left = lines.filter { it.kind == "del" || it.kind == "ctx" || it.kind == "meta" }
+    val right = lines.filter { it.kind == "add" || it.kind == "ctx" || it.kind == "meta" }
+    val max = maxOf(left.size, right.size)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(Tokens.Bg)
+            .padding(vertical = 6.dp),
+    ) {
+        Row(Modifier.fillMaxWidth()) {
+            DiffColumn(left, max, Tokens.Danger, Modifier.weight(1f))
+            Box(Modifier.width(1.dp).fillMaxHeight().background(Tokens.Border))
+            DiffColumn(right, max, Tokens.Success, Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun DiffColumn(
+    lines: List<DiffLine>,
+    max: Int,
+    accent: Color,
+    modifier: Modifier,
+) {
+    Column(modifier) {
+        repeat(max) { index ->
+            val line = lines.getOrNull(index)
+            val text = line?.text ?: ""
+            val bg = when (line?.kind) {
+                "add" -> Color(0x1F3FB950)
+                "del" -> Color(0x1FEF5350)
+                "meta" -> Tokens.Hover
+                else -> Color.Transparent
+            }
+            Text(
+                text.ifEmpty { " " },
+                color = when (line?.kind) {
+                    "add" -> Tokens.Success
+                    "del" -> Tokens.Danger
+                    "meta" -> Tokens.TextStrong
+                    else -> Tokens.Text
+                },
+                fontSize = 10.5.sp,
+                lineHeight = 17.sp,
+                fontFamily = FontFamily.Monospace,
+                modifier = Modifier.fillMaxWidth().background(bg).padding(horizontal = 8.dp, vertical = 1.dp),
+            )
+        }
+    }
+}
+
+/** 解析 unified diff 为按文件分组的行。 */
+private data class DiffFileData(
+    val path: String,
+    val lines: List<DiffLine>,
+)
+
+private data class DiffLine(
+    val kind: String,
+    val text: String,
+)
+
+private fun parseDiffFiles(diff: String): List<DiffFileData> {
+    val lines = diff.replace("\r\n", "\n").lineSequence().map { it }.toList()
+    val files = mutableListOf<DiffFileData>()
+    var current: MutableList<DiffLine>? = null
+    var path = ""
+    for (raw in lines) {
+        when {
+            raw.startsWith("diff --git ") -> {
+                if (current != null) files += DiffFileData(path, current)
+                current = mutableListOf()
+                path = raw.substringAfter(" b/").ifBlank { raw.substringAfter(" b/") }.ifBlank { "变更" }
+            }
+            raw.startsWith("+++ ") -> {
+                val p = raw.removePrefix("+++ b/").removePrefix("+++ ").trim()
+                if (p.isNotBlank() && path == "变更") path = p
+            }
+            raw.startsWith("--- ") -> Unit
+            raw.startsWith("@@") -> {
+                current?.add(DiffLine("meta", raw))
+            }
+            raw.startsWith("+") && !raw.startsWith("+++") -> current?.add(DiffLine("add", raw))
+            raw.startsWith("-") && !raw.startsWith("---") -> current?.add(DiffLine("del", raw))
+            raw.isNotBlank() -> current?.add(DiffLine("ctx", raw))
+        }
+    }
+    if (current != null) files += DiffFileData(path, current)
+    return files
 }
 
 @Composable

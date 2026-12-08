@@ -108,6 +108,22 @@ fun WebuiSummaryPanel(
                 SummaryRow(Svg.shield, "审批：$permissionLabel")
                 SummaryRow(Svg.terminal, usageText ?: "暂无用量")
             }
+            SummarySection("电脑操作") {
+                Text(
+                    "没有电脑操作活动。",
+                    color = Tokens.TextAppTertiary,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                )
+            }
+            SummarySection("来源") {
+                Text(
+                    "没有来源。",
+                    color = Tokens.TextAppTertiary,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                )
+            }
             SummarySection("侧任务") {
                 Text(
                     if (sideTaskCount > 0) "$sideTaskCount 个侧任务" else "没有侧任务",

@@ -134,6 +134,7 @@ fun WebuiConversation(
     blocks: List<Block>,
     cwd: String = "",
     onDecision: (RequestId, String) -> Unit = { _, _ -> },
+    onOpenReview: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val strings = LocalWebuiStrings.current
@@ -164,13 +165,13 @@ fun WebuiConversation(
         verticalArrangement = Arrangement.spacedBy(16.dp), // .turn margin-bottom 16
     ) {
         items(turns, key = { it.user?.key ?: it.final?.key ?: it.hashCode().toString() }) { turn ->
-            TurnView(turn, cwd, onDecision)
+            TurnView(turn, cwd, onDecision, onOpenReview)
         }
     }
 }
 
 @Composable
-private fun TurnView(turn: TurnGroups, cwd: String, onDecision: (RequestId, String) -> Unit) {
+private fun TurnView(turn: TurnGroups, cwd: String, onDecision: (RequestId, String) -> Unit, onOpenReview: () -> Unit = {}) {
     Column(Modifier.fillMaxWidth()) {
         turn.user?.let { UserMessage(it) }
 
@@ -189,7 +190,7 @@ private fun TurnView(turn: TurnGroups, cwd: String, onDecision: (RequestId, Stri
                         is Block.Think -> ReasoningRow(b, cwd)
                         is Block.Tool -> ToolRow(b)
                         is Block.Media -> MediaRow(b, cwd)
-                        is Block.Ask -> ApprovalCard(b, onDecision)
+                        is Block.Ask -> ApprovalCard(b, onDecision, onOpenReview)
                         is Block.User -> Unit
                     }
                     is StreamRow.Activity -> ActivityGroup(row)
@@ -936,6 +937,7 @@ private data class ApprovalView(
     val scopedDecision: String = "acceptForSession",
     val leading: String? = null,
     val leadingDecision: String = "applyNetworkPolicyAmendment",
+    val isFileChange: Boolean = false,
 )
 
 private fun approvalView(block: Block.Ask, strings: WebuiStrings): ApprovalView {
@@ -965,6 +967,7 @@ private fun approvalView(block: Block.Ask, strings: WebuiStrings): ApprovalView 
                     null
                 },
                 scopedDecision = "acceptForSession",
+                isFileChange = true,
             )
         }
 
@@ -1032,7 +1035,7 @@ private fun approvalView(block: Block.Ask, strings: WebuiStrings): ApprovalView 
 
 /** .approval-card{border-radius:24px;background:var(--surface);border:0} */
 @Composable
-private fun ApprovalCard(block: Block.Ask, onDecision: (RequestId, String) -> Unit) {
+private fun ApprovalCard(block: Block.Ask, onDecision: (RequestId, String) -> Unit, onOpenReview: () -> Unit = {}) {
     if (block.done) return
     val strings = LocalWebuiStrings.current
     var menuOpen by remember(block.key) { mutableStateOf(false) }
@@ -1091,6 +1094,27 @@ private fun ApprovalCard(block: Block.Ask, onDecision: (RequestId, String) -> Un
                     Text(LocalWebuiStrings.current.reviewReason, color = Tokens.Faint, fontSize = 10.sp)
                     Text(it, color = Tokens.Muted, fontSize = 11.5.sp, lineHeight = 17.sp)
                 }
+            }
+        }
+
+        // web 的 .approval-review-link：fileChange 审批可直达审查面板
+        if (view.isFileChange) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    strings.tr("查看 diff 审查", "Review diff"),
+                    color = Tokens.TextApp,
+                    fontSize = 11.sp,
+                    textDecoration = TextDecoration.Underline,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(4.dp))
+                        .clickable { onOpenReview() }
+                        .padding(vertical = 4.dp),
+                )
             }
         }
 
