@@ -160,6 +160,7 @@ fun WebuiComposer(
     var autocompleteItems by remember { mutableStateOf<List<AutocompleteItem>>(emptyList()) }
     var autocompleteSelected by remember { mutableStateOf(0) }
     var autocompleteMessage by remember { mutableStateOf("") }
+    var mentions by remember { mutableStateOf<List<AutocompleteItem>>(emptyList()) }
     var searchRequest by remember { mutableStateOf(0) }
     var formTopLeft by remember { mutableStateOf<IntOffset?>(null) }
     var modelMenuTrigger by remember { mutableStateOf(0) }
@@ -217,12 +218,18 @@ fun WebuiComposer(
             "file", "folder" -> {
                 val applied = applySuggestion(input, match, "@${item.path}")
                 onInput(applied.text)
+                if (mentions.none { it.id == item.id }) {
+                    mentions = mentions + item
+                }
                 autocompleteMatch = null
                 autocompleteItems = emptyList()
             }
             "task" -> {
                 val applied = applySuggestion(input, match, "@${item.title}")
                 onInput(applied.text)
+                if (mentions.none { it.id == item.id }) {
+                    mentions = mentions + item
+                }
                 autocompleteMatch = null
                 autocompleteItems = emptyList()
                 onOpenThread(item.threadId)
@@ -385,6 +392,41 @@ fun WebuiComposer(
                     }
                 },
             )
+
+            // ---------- .composer-context-tray（@提及的 chips） ----------
+            if (mentions.isNotEmpty()) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(start = 10.dp, end = 10.dp, bottom = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    mentions.forEach { mention ->
+                        Row(
+                            Modifier
+                                .clip(RoundedCornerShape(7.dp))
+                                .background(Tokens.Hover)
+                                .clickable {
+                                    mentions = mentions.filterNot { it.id == mention.id }
+                                }
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            WebuiIcon(mention.icon, Tokens.TextSecondary, 14.dp)
+                            Text(
+                                mention.title,
+                                color = Tokens.Text,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text("×", color = Tokens.TextAppTertiary, fontSize = 13.sp)
+                        }
+                    }
+                }
+            }
 
             // ---------- .composer-autocomplete（浮在输入框上方） ----------
             if (autocompleteMatch != null && (autocompleteItems.isNotEmpty() || autocompleteMessage.isNotBlank())) {
