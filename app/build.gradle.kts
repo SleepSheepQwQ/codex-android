@@ -87,8 +87,8 @@ dependencies {
 
     // 动态检查：Compose UI 测试（JVM 单元测试，Robolectric 提供 Android 环境）
     testImplementation("junit:junit:4.13.2")
-    testImplementation("androidx.compose.ui:ui-test-junit4:1.7.3")
-    testImplementation("androidx.compose.ui:ui-test-util:1.7.3")
+    testImplementation(composeBom)
+    testImplementation("androidx.compose.ui:ui-test-junit4")
     testImplementation("org.robolectric:robolectric:4.12.2")
     testImplementation("androidx.test:core:1.6.1")
     androidTestImplementation("androidx.compose.ui:ui-test-junit4:1.7.3")
