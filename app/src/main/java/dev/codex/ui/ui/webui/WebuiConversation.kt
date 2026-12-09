@@ -133,6 +133,7 @@ private fun groupStream(blocks: List<Block>): List<StreamRow> {
 @Composable
 fun WebuiConversation(
     blocks: List<Block>,
+    connected: Boolean = true,
     cwd: String = "",
     onDecision: (RequestId, String) -> Unit = { _, _ -> },
     onOpenReview: () -> Unit = {},
@@ -149,12 +150,22 @@ fun WebuiConversation(
     if (blocks.isEmpty()) {
         // .empty-state{height:100%;place-items:center} h1{22px;610;line-height:1.2}
         Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(
-                strings.emptyConversation,
-                color = Tokens.TextStrong,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    strings.emptyConversation,
+                    color = Tokens.TextStrong,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                if (!connected) {
+                    Text(
+                        strings.tr("无法连接 Codex 后端，请确认 app-server 已在运行。", "Can't reach the Codex backend. Make sure the app-server is running."),
+                        color = Tokens.Faint,
+                        fontSize = 13.sp,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    )
+                }
+            }
         }
         return
     }
