@@ -181,6 +181,8 @@ internal class WebuiStrings(private val english: Boolean) {
 
     val enterUrlToBrowse: String get() = tr("输入网址开始浏览", "Enter a URL to browse")
     val openExternallyFailed: String get() = tr("无法用外部应用打开", "Could not open in an external app")
+    val openOriginal: String get() = tr("打开原图", "Open original")
+    val imageLoadError: String get() = tr("图片无法加载。", "Image could not be loaded.")
     val loading: String get() = tr("加载中…", "Loading…")
     val loaded: String get() = tr("已加载", "Loaded")
     val pageLoadFailed: String get() = tr("页面加载失败", "Page failed to load")

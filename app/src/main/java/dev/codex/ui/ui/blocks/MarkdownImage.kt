@@ -9,6 +9,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,6 +30,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -34,8 +40,10 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import dev.codex.ui.ui.Tokens
+import dev.codex.ui.ui.canvas.ruleBottom
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import android.content.Intent
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.ByteArrayOutputStream
@@ -209,20 +217,78 @@ internal fun MarkdownImage(
             onDismissRequest = { expanded = false },
             properties = DialogProperties(usePlatformDefaultWidth = false),
         ) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(Color.Black)
-                    .clickable { expanded = false }
-                    .padding(16.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Image(
-                    bitmap = expandedBitmap.asImageBitmap(),
-                    contentDescription = alt.ifBlank { "图片" },
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize(),
-                )
+            // .image-viewer{width:100vw;height:100dvh;background:#101010}
+            Column(Modifier.fillMaxSize().background(Color(0xFF101010))) {
+                // .image-viewer-toolbar{height:48px;gap:10px;padding:0 9px 0 14px;border-bottom:1px solid rgba(255,255,255,.09);background:#181818}
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .background(Tokens.Bg)
+                        .ruleBottom(Tokens.BorderStrong)
+                        .padding(start = 14.dp, end = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    // .image-viewer-heading{min-width:0;flex:1;gap:9px;align-items:baseline}
+                    Column(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            alt.ifBlank { "图片" },
+                            color = Tokens.Text,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight(550),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (source.isNotBlank()) {
+                            Text(
+                                source,
+                                color = Tokens.Muted,
+                                fontSize = 11.sp,
+                                fontFamily = FontFamily.Monospace,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    // .image-viewer-original{height:30px;display:inline-flex;padding:0 9px;radius:7px;color:rgba(255,255,255,.72);font-size:12px}
+                    val strings = dev.codex.ui.ui.webui.LocalWebuiStrings.current
+                    if (source.startsWith("http://", true) || source.startsWith("https://", true)) {
+                        Box(
+                            Modifier.height(30.dp).clip(RoundedCornerShape(7.dp)).clickable {
+                                runCatching {
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(source)))
+                                }
+                            }.padding(horizontal = 9.dp),
+                            contentAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(strings.openOriginal, color = Color(0xB3FFFFFF), fontSize = 12.sp)
+                        }
+                    }
+                    // 关闭按钮
+                    Box(
+                        Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).clickable { expanded = false },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        dev.codex.ui.ui.webui.WebuiIcon(dev.codex.ui.ui.webui.Svg.x, Color(0xB3FFFFFF), 16.dp)
+                    }
+                }
+                // .image-viewer-stage{flex:1;place-items:center;overflow:auto;padding:20px;background:#0d0d0d}
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .background(Color(0xFF0D0D0D))
+                        .padding(20.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Image(
+                        bitmap = expandedBitmap.asImageBitmap(),
+                        contentDescription = alt.ifBlank { "图片" },
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
             }
         }
     }
