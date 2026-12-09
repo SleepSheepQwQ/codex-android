@@ -82,7 +82,7 @@ class ComposerAutocompleteTest {
 
     @Test
     fun mention_candidates_merges_files_and_tasks_when_query() {
-        val threads = listOf(ThreadInfo(id = "t1", title = "Fix bug", updatedAt = 0L, cwd = "/home/x"))
+        val threads = listOf(ThreadInfo(id = "t1", title = "Fix bug", updatedAt = 0L, model = null, cwd = "/home/x"))
         val files = listOf(FileSearchItem("file", "src/Main.kt"))
         val items = mentionCandidates(query = "main", threads = threads, files = files, chooseProject = false)
         assertTrue(items.any { it.id == "file:src/Main.kt" })
