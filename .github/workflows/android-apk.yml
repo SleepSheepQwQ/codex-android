@@ -32,12 +32,11 @@ jobs:
           # 普通提交只消费预热缓存；workflow_dispatch 负责更新缓存。
           cache-read-only: ${{ github.event_name == 'push' }}
 
-      - name: Static analysis (detekt)
-        run: gradle detekt --build-cache
-        continue-on-error: true
-
       - name: Generate detekt baseline (grandfather legacy violations)
         run: gradle detektBaseline --build-cache
+
+      - name: Static analysis (detekt, blocks new violations)
+        run: gradle detekt --build-cache
 
       - name: Formatting check (ktlint, report-only)
         run: gradle ktlintCheck --build-cache
