@@ -204,7 +204,7 @@ private fun Launcher(
         ) {
             LauncherAction(Svg.fileDiff, strings.review, onShowReview)
             LauncherAction(Svg.terminal, strings.terminalTab, onShowTerminal)
-            LauncherAction(Svg.search, strings.browserTab, onShowBrowser)
+            LauncherAction(Svg.globe, strings.browserTab, onShowBrowser)
             LauncherAction(Svg.folderOpen, strings.filesTab, onShowFiles)
             if (sideTaskCount > 0) {
                 LauncherAction(Svg.messageSquare, strings.sideTaskCount(sideTaskCount), onShowSideTasks)

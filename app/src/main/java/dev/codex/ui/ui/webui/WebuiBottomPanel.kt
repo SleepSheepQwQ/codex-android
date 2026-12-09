@@ -101,7 +101,7 @@ fun WebuiBottomPanel(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 BottomAction(Svg.terminal, strings.terminal, Modifier.weight(1f)) { view = "terminal" }
-                BottomAction(Svg.search, strings.browser, Modifier.weight(1f)) { view = "browser" }
+                BottomAction(Svg.globe, strings.browser, Modifier.weight(1f)) { view = "browser" }
                 BottomAction(Svg.folderOpen, strings.files, Modifier.weight(1f)) { view = "files" }
             }
             "browser" -> WebuiBrowserPane(Modifier.weight(1f))
