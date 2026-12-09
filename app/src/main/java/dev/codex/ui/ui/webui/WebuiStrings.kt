@@ -173,6 +173,13 @@ internal class WebuiStrings(private val english: Boolean) {
         else -> title
     }
 
+    val chooseTaskLocation: String get() = tr("选择新任务的工作位置。", "Choose the working location for the new task.")
+    val noProject: String get() = tr("不使用项目（Tasks）", "No project (Tasks)")
+    val go: String get() = tr("前往", "Go")
+    val noFolderSelected: String get() = tr("尚未选择文件夹", "No folder selected")
+    val cancel: String get() = tr("取消", "Cancel")
+    val useThisFolder: String get() = tr("使用此文件夹", "Use this folder")
+
     val enterUrlToBrowse: String get() = tr("输入网址开始浏览", "Enter a URL to browse")
     val openExternallyFailed: String get() = tr("无法用外部应用打开", "Could not open in an external app")
     val loading: String get() = tr("加载中…", "Loading…")

@@ -113,6 +113,7 @@ fun WebuiBottomPanel(
 
 @Composable
 private fun BottomTerminal(modifier: Modifier) {
+    val strings = LocalWebuiStrings.current
     Column(modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)) {
         Text(
             strings.terminalUnavailable,
@@ -128,6 +129,7 @@ private fun BottomTerminal(modifier: Modifier) {
 
 @Composable
 private fun BottomFiles(modifier: Modifier, onOpenFiles: () -> Unit) {
+    val strings = LocalWebuiStrings.current
     Column(modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)) {
         Text(strings.files, color = Tokens.Text, fontSize = 13.sp)
         Text(
