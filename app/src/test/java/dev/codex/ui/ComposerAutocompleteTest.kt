@@ -35,14 +35,21 @@ class ComposerAutocompleteTest {
         assertEquals("src/M", match?.query)
         // start 落在 '@' 前一个字符（hello 长度 6，@ 在下标 6）
         assertEquals(6, match?.start)
-        assertEquals(14, match?.end)
+        assertEquals(12, match?.end)
     }
 
     @Test
     fun match_returns_null_when_no_token() {
         assertNull(matchAutocomplete("plain text"))
         assertNull(matchAutocomplete("/model and more"))
-        assertNull(matchAutocomplete("@"))
+    }
+
+    @Test
+    fun match_empty_mention_at_sign() {
+        // "@" 触发 mention 空态（与 web 一致），返回空查询的 mention。
+        val match = matchAutocomplete("@")
+        assertEquals("mention", match?.type)
+        assertEquals("", match?.query)
     }
 
     @Test

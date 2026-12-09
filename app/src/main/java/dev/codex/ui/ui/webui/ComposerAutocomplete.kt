@@ -55,12 +55,12 @@ data class AppliedSuggestion(
 /** 光标位置：web 按光标取前缀；移动端按尾取（等价于光标在末尾）。 */
 fun matchAutocomplete(text: String): AutocompleteMatch? {
     val before = text.trimStart()
-    val slash = Regex("""^\/([^\s\/]*)\$""").matchEntire(before)
+    val slash = Regex("""^\/([^\s\/]*)$""").matchEntire(before)
     if (slash != null) {
         val start = text.length - before.length
         return AutocompleteMatch("slash", slash.groupValues[1], start, text.length)
     }
-    val mention = Regex("(?:^|\\s)@([^\\s@]*)\$").matchEntire(before)
+    val mention = Regex("(?:^|\\s)@([^\\s@]*)$").matchEntire(before)
     if (mention != null) {
         val start = text.length - before.length + before.lastIndexOf('@')
         return AutocompleteMatch("mention", mention.groupValues[1], start, text.length)
