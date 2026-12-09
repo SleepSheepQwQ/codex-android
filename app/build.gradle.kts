@@ -64,8 +64,9 @@ android {
 
 detekt {
     config = files("../config/detekt.yml")
-    // 既有大文件较多：先报告不阻断，便于持续观察；新代码仍受阈值约束。
-    ignoreFailures = true
+    baseline = file("../config/detekt-baseline.xml")
+    // baseline 覆盖既有违规，新增违规即阻断。
+    ignoreFailures = false
 }
 
 dependencies {

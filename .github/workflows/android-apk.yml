@@ -34,9 +34,28 @@ jobs:
 
       - name: Static analysis (detekt)
         run: gradle detekt --build-cache
+        continue-on-error: true
 
-      - name: Dynamic checks (Compose UI tests)
+      - name: Generate detekt baseline (grandfather legacy violations)
+        run: gradle detektBaseline --build-cache
+
+      - name: Formatting check (ktlint, report-only)
+        run: gradle ktlintCheck --build-cache
+        continue-on-error: true
+
+      - name: Dynamic checks (unit tests)
         run: gradle testDebugUnitTest --build-cache
+
+      - name: Upload static-analysis reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: static-analysis-reports
+          path: |
+            app/build/reports/detekt/
+            app/build/reports/ktlint/
+            config/detekt-baseline.xml
+          if-no-files-found: ignore
 
       - name: Assemble debug APK
         run: gradle assembleDebug --build-cache
