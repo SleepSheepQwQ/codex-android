@@ -633,13 +633,15 @@ fun WebuiApp(
         }
 
         // 对话框不依赖任何抽屉的可见状态。
-        FullAccessConfirmDialog(
-            onConfirm = {
-                fullAccessConfirm = false
-                onPickPermission("full-access")
-            },
-            onDismiss = { fullAccessConfirm = false },
-        )
+        if (fullAccessConfirm) {
+            FullAccessConfirmDialog(
+                onConfirm = {
+                    fullAccessConfirm = false
+                    onPickPermission("full-access")
+                },
+                onDismiss = { fullAccessConfirm = false },
+            )
+        }
         WebuiSettingsDialog(
             visible = settingsOpen,
             modelLabel = modelLabel,
