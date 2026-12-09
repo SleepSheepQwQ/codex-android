@@ -49,11 +49,12 @@ fun WebuiBottomPanel(
     onAction: (String) -> Unit,
 ) {
     var view by remember { mutableStateOf("launcher") }
+    val strings = LocalWebuiStrings.current
     val tabLabel = when (view) {
-        "terminal" -> "终端"
-        "browser" -> "浏览器"
-        "files" -> "文件"
-        else -> "新标签页"
+        "terminal" -> strings.terminal
+        "browser" -> strings.browser
+        "files" -> strings.files
+        else -> strings.newTab
     }
 
     Column(
@@ -99,9 +100,9 @@ fun WebuiBottomPanel(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                BottomAction(Svg.terminal, "终端", Modifier.weight(1f)) { view = "terminal" }
-                BottomAction(Svg.search, "浏览器", Modifier.weight(1f)) { view = "browser" }
-                BottomAction(Svg.folderOpen, "文件", Modifier.weight(1f)) { view = "files" }
+                BottomAction(Svg.terminal, strings.terminal, Modifier.weight(1f)) { view = "terminal" }
+                BottomAction(Svg.search, strings.browser, Modifier.weight(1f)) { view = "browser" }
+                BottomAction(Svg.folderOpen, strings.files, Modifier.weight(1f)) { view = "files" }
             }
             "browser" -> WebuiBrowserPane(Modifier.weight(1f))
             "terminal" -> BottomTerminal(Modifier.weight(1f))
@@ -114,7 +115,7 @@ fun WebuiBottomPanel(
 private fun BottomTerminal(modifier: Modifier) {
     Column(modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)) {
         Text(
-            "终端未连接（App 无法在本机创建 PTY）。",
+            strings.terminalUnavailable,
             color = Tokens.Faint,
             fontSize = 12.sp,
             lineHeight = 16.sp,
@@ -128,9 +129,9 @@ private fun BottomTerminal(modifier: Modifier) {
 @Composable
 private fun BottomFiles(modifier: Modifier, onOpenFiles: () -> Unit) {
     Column(modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)) {
-        Text("文件", color = Tokens.Text, fontSize = 13.sp)
+        Text(strings.files, color = Tokens.Text, fontSize = 13.sp)
         Text(
-            "选择或切换项目文件夹。",
+            strings.chooseFolder,
             color = Tokens.Faint,
             fontSize = 11.sp,
             modifier = Modifier.padding(top = 4.dp),
@@ -145,7 +146,7 @@ private fun BottomFiles(modifier: Modifier, onOpenFiles: () -> Unit) {
                 .padding(horizontal = 11.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text("选择项目文件夹", color = Tokens.Text, fontSize = 12.sp)
+            Text(strings.selectFolder, color = Tokens.Text, fontSize = 12.sp)
         }
     }
 }

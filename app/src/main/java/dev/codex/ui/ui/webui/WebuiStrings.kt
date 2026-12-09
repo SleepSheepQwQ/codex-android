@@ -173,6 +173,28 @@ internal class WebuiStrings(private val english: Boolean) {
         else -> title
     }
 
+    val enterUrlToBrowse: String get() = tr("输入网址开始浏览", "Enter a URL to browse")
+    val openExternallyFailed: String get() = tr("无法用外部应用打开", "Could not open in an external app")
+    val loading: String get() = tr("加载中…", "Loading…")
+    val loaded: String get() = tr("已加载", "Loaded")
+    val pageLoadFailed: String get() = tr("页面加载失败", "Page failed to load")
+    val unknownError: String get() = tr("未知错误", "Unknown error")
+    val unsupportedLink: String get() = tr("不支持此链接类型", "Unsupported link type")
+    val invalidUrl: String get() = tr("无效网址，只支持 http/https", "Invalid URL, only http/https supported")
+    val back: String get() = tr("后退", "Back")
+    val forward: String get() = tr("前进", "Forward")
+    val open: String get() = tr("打开", "Open")
+    val refresh: String get() = tr("刷新", "Refresh")
+    val externalOpen: String get() = tr("外部打开", "Open externally")
+    val enterUrl: String get() = tr("输入网址", "Enter URL")
+
+    val terminal: String get() = tr("终端", "Terminal")
+    val browser: String get() = tr("浏览器", "Browser")
+    val files: String get() = tr("文件", "Files")
+    val terminalUnavailable: String get() = tr("终端未连接（App 无法在本机创建 PTY）。", "Terminal not connected (the app cannot create a PTY here).")
+    val chooseFolder: String get() = tr("选择或切换项目文件夹。", "Choose or switch the project folder.")
+    val selectFolder: String get() = tr("选择项目文件夹", "Select project folder")
+
     val newTab: String get() = tr("新标签页", "New tab")
     val review: String get() = tr("审查", "Review")
     val sideTasksTab: String get() = tr("侧任务", "Side tasks")

@@ -60,7 +60,8 @@ private const val BrowserExternal = """<rect width="20" height="14" x="2" y="3" 
 fun WebuiBrowserPane(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     var address by remember { mutableStateOf("") }
-    var status by remember { mutableStateOf("输入网址开始浏览") }
+    val strings = LocalWebuiStrings.current
+    var status by remember { mutableStateOf(strings.enterUrlToBrowse) }
     var canGoBack by remember { mutableStateOf(false) }
     var canGoForward by remember { mutableStateOf(false) }
     var currentUrl by remember { mutableStateOf<String?>(null) }
@@ -82,7 +83,7 @@ fun WebuiBrowserPane(modifier: Modifier = Modifier) {
                 Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             )
         }.onFailure {
-            status = "无法用外部应用打开：${it.message ?: "没有可用应用"}"
+            status = "${strings.openExternallyFailed}：${it.message}"
         }
     }
 
@@ -98,7 +99,7 @@ fun WebuiBrowserPane(modifier: Modifier = Modifier) {
             webViewClient = object : WebViewClient() {
                 override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                     pageFailed = false
-                    status = "加载中…"
+                    status = strings.loading
                     canGoBack = view?.canGoBack() == true
                     canGoForward = view?.canGoForward() == true
                     if (!url.isNullOrBlank()) {
@@ -108,7 +109,7 @@ fun WebuiBrowserPane(modifier: Modifier = Modifier) {
                 }
 
                 override fun onPageFinished(view: WebView?, url: String?) {
-                    if (!pageFailed) status = "已加载"
+                    if (!pageFailed) status = strings.loaded
                     canGoBack = view?.canGoBack() == true
                     canGoForward = view?.canGoForward() == true
                     if (!url.isNullOrBlank()) {
@@ -124,7 +125,7 @@ fun WebuiBrowserPane(modifier: Modifier = Modifier) {
                 ) {
                     if (request?.isForMainFrame == true) {
                         pageFailed = true
-                        status = "页面加载失败：${error?.description ?: "未知错误"}"
+                        status = "${strings.pageLoadFailed}：${error?.description}"
                     }
                 }
 
@@ -140,7 +141,7 @@ fun WebuiBrowserPane(modifier: Modifier = Modifier) {
                             true
                         }
                         else -> {
-                            status = "不支持此链接类型：${request.url.scheme ?: "unknown"}"
+                            status = "${strings.unsupportedLink}：${request.url.scheme}"
                             true
                         }
                     }
@@ -152,7 +153,7 @@ fun WebuiBrowserPane(modifier: Modifier = Modifier) {
     fun navigate(value: String) {
         val resolved = normalizedUrl(value)
         if (resolved == null) {
-            status = "无效网址，只支持 http/https"
+            status = strings.invalidUrl
             return
         }
         address = resolved
@@ -172,10 +173,10 @@ fun WebuiBrowserPane(modifier: Modifier = Modifier) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            BrowserIconButton(BrowserBack, "后退", enabled = canGoBack) {
+            BrowserIconButton(BrowserBack, strings.back, enabled = canGoBack) {
                 if (webView.canGoBack()) webView.goBack()
             }
-            BrowserIconButton(BrowserForward, "前进", enabled = canGoForward) {
+            BrowserIconButton(BrowserForward, strings.forward, enabled = canGoForward) {
                 if (webView.canGoForward()) webView.goForward()
             }
             BasicTextField(
@@ -206,25 +207,25 @@ fun WebuiBrowserPane(modifier: Modifier = Modifier) {
                 decorationBox = { inner ->
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
                         if (address.isBlank()) {
-                            Text("输入网址", color = Tokens.Faint, fontSize = 11.sp)
+                            Text(strings.enterUrl, color = Tokens.Faint, fontSize = 11.sp)
                         }
                         inner()
                     }
                 },
             )
-            BrowserIconButton(BrowserGlobe, "打开", enabled = address.isNotBlank()) {
+            BrowserIconButton(BrowserGlobe, strings.open, enabled = address.isNotBlank()) {
                 navigate(address)
             }
-            BrowserIconButton(BrowserGlobe, "刷新", enabled = currentUrl != null) {
+            BrowserIconButton(BrowserGlobe, strings.refresh, enabled = currentUrl != null) {
                 webView.reload()
             }
-            BrowserIconButton(BrowserExternal, "外部打开", enabled = currentUrl != null) {
+            BrowserIconButton(BrowserExternal, strings.externalOpen, enabled = currentUrl != null) {
                 currentUrl?.let(::openExternally)
             }
         }
         Text(
             status,
-            color = if (status.startsWith("页面加载失败")) Tokens.Danger else Tokens.Faint,
+            color = if (pageFailed) Tokens.Danger else Tokens.Faint,
             fontSize = 10.sp,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 5.dp),
         )
