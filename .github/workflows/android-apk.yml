@@ -32,6 +32,12 @@ jobs:
           # 普通提交只消费预热缓存；workflow_dispatch 负责更新缓存。
           cache-read-only: ${{ github.event_name == 'push' }}
 
+      - name: Static analysis (ktlint + detekt)
+        run: gradle ktlintCheck detekt --build-cache
+
+      - name: Dynamic checks (Compose UI tests)
+        run: gradle testDebugUnitTest --build-cache
+
       - name: Assemble debug APK
         run: gradle assembleDebug --build-cache
 

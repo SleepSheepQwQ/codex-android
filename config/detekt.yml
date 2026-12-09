@@ -1,0 +1,21 @@
+config:
+  validation: true
+  warningsAsErrors: false
+  # 项目风格：允许较长的 Compose 链式调用与中文注释。
+style:
+  MaxLineLength:
+    active: true
+    maxLineLength: 140
+  WildcardImport:
+    active: false
+  ReturnCount:
+    active: false
+complexity:
+  LongMethod:
+    active: true
+    threshold: 120
+  LongParameterList:
+    active: false
+naming:
+  FunctionNaming:
+    active: false
