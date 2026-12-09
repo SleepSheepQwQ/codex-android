@@ -70,6 +70,7 @@ fun WebuiSidePanel(
     onAction: (String) -> Unit,
     initialTab: String = "launcher",
 ) {
+    val strings = LocalWebuiStrings.current
     if (!visible) return
 
     var tab by remember { mutableStateOf(initialTab) }
@@ -95,23 +96,23 @@ fun WebuiSidePanel(
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                SidePanelTab("新标签页", active = tab == "launcher") { tab = "launcher" }
+                SidePanelTab(strings.newTab, active = tab == "launcher") { tab = "launcher" }
                 if (changeCount > 0) {
-                    SidePanelTab("审查", count = changeCount, active = tab == "review") { tab = "review" }
+                    SidePanelTab(strings.review, count = changeCount, active = tab == "review") { tab = "review" }
                 }
                 if (sideTasks.isNotEmpty()) {
                     SidePanelTab(
-                        "侧任务",
+                        strings.sideTasksTab,
                         count = sideTasks.size,
                         active = tab == "side-tasks",
                     ) { tab = "side-tasks" }
                 }
                 if (tab == "browser") {
-                    SidePanelTab("浏览器", active = true) { tab = "browser" }
+                    SidePanelTab(strings.browserTab, active = true) { tab = "browser" }
                 } else if (tab == "terminal") {
-                    SidePanelTab("终端", active = true) { tab = "terminal" }
+                    SidePanelTab(strings.terminalTab, active = true) { tab = "terminal" }
                 } else if (tab == "files") {
-                    SidePanelTab("文件", active = true) { tab = "files" }
+                    SidePanelTab(strings.filesTab, active = true) { tab = "files" }
                 }
             }
             // .side-panel-tools{gap:1px}
@@ -119,7 +120,7 @@ fun WebuiSidePanel(
                 Box(
                     Modifier.size(28.dp).clip(RoundedCornerShape(8.dp))
                         .semantics {
-                            contentDescription = "新标签页"
+                            contentDescription = strings.newTab
                             role = Role.Button
                         }
                         .clickable(role = Role.Button) { tab = "launcher" },
@@ -130,7 +131,7 @@ fun WebuiSidePanel(
                         .size(28.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .semantics {
-                            contentDescription = "关闭侧面板"
+                            contentDescription = strings.closeSidePanel
                             role = Role.Button
                         }
                         .clickable(role = Role.Button, onClick = onClose),
@@ -195,17 +196,18 @@ private fun Launcher(
     onShowFiles: () -> Unit,
     onAction: (String) -> Unit,
 ) {
+    val strings = LocalWebuiStrings.current
     Column(Modifier.fillMaxSize().padding(8.dp)) {
         Column(
             Modifier.fillMaxWidth().widthIn(max = 576.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            LauncherAction(Svg.fileDiff, "审查", onShowReview)
-            LauncherAction(Svg.terminal, "终端", onShowTerminal)
-            LauncherAction(Svg.search, "浏览器", onShowBrowser)
-            LauncherAction(Svg.folderOpen, "文件", onShowFiles)
+            LauncherAction(Svg.fileDiff, strings.review, onShowReview)
+            LauncherAction(Svg.terminal, strings.terminalTab, onShowTerminal)
+            LauncherAction(Svg.search, strings.browserTab, onShowBrowser)
+            LauncherAction(Svg.folderOpen, strings.filesTab, onShowFiles)
             if (sideTaskCount > 0) {
-                LauncherAction(Svg.messageSquare, "侧任务 ($sideTaskCount)", onShowSideTasks)
+                LauncherAction(Svg.messageSquare, strings.sideTaskCount(sideTaskCount), onShowSideTasks)
             }
         }
     }
@@ -291,6 +293,7 @@ private fun LauncherAction(svg: String, label: String, onClick: () -> Unit) {
 
 @Composable
 private fun ReviewEmpty() {
+    val strings = LocalWebuiStrings.current
     Column(
         Modifier.fillMaxHeight().padding(24.dp),
         verticalArrangement = Arrangement.Top,
@@ -298,10 +301,10 @@ private fun ReviewEmpty() {
         Column(Modifier.widthIn(max = 280.dp)) {
             WebuiIcon(Svg.fileDiff, Tokens.TextApp, 24.dp)
             Spacer(Modifier.height(12.dp))
-            Text("没有可审阅的变更", color = Tokens.Text, fontSize = 14.sp)
+            Text(strings.noChangesToReview, color = Tokens.Text, fontSize = 14.sp)
             Spacer(Modifier.height(6.dp))
             Text(
-                "Codex 修改文件后，这里会列出每个文件的 diff。",
+                strings.noChangesDesc,
                 color = Tokens.TextApp,
                 fontSize = 12.sp,
                 lineHeight = 18.sp,
@@ -312,6 +315,7 @@ private fun ReviewEmpty() {
 
 @Composable
 private fun ReviewBody(changeCount: Int, diff: String, onUndoPatch: () -> Unit) {
+    val strings = LocalWebuiStrings.current
     val context = LocalContext.current
     val files = remember(diff) { parseDiffFiles(diff) }
     var mode by remember {
@@ -338,21 +342,21 @@ private fun ReviewBody(changeCount: Int, diff: String, onUndoPatch: () -> Unit) 
             Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("$changeCount 个文件", color = Tokens.Muted, fontSize = 11.sp, modifier = Modifier.weight(1f))
-            ReviewToolButton(if (mode == "split") "统一" else "分屏") {
+            Text(strings.fileCount(changeCount), color = Tokens.Muted, fontSize = 11.sp, modifier = Modifier.weight(1f))
+            ReviewToolButton(if (mode == "split") strings.unified else strings.split) {
                 mode = if (mode == "split") "unified" else "split"
                 ReviewPrefs.saveMode(context, mode)
             }
-            ReviewToolButton(if (wrap) "取消换行" else "自动换行") {
+            ReviewToolButton(if (wrap) strings.wrapOn else strings.wrapOff) {
                 wrap = !wrap
                 ReviewPrefs.saveWrap(context, wrap)
             }
-            ReviewToolButton(if (expandedAll) "全部折叠" else "全部展开") {
+            ReviewToolButton(if (expandedAll) strings.collapseAll else strings.expandAll) {
                 expandedAll = !expandedAll
                 expanded = files.map { expandedAll }
                 ReviewPrefs.saveExpanded(context, expandedAll)
             }
-            ReviewToolButton("撤销") { onUndoPatch() }
+            ReviewToolButton(strings.undo) { onUndoPatch() }
         }
         Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
             files.forEachIndexed { index, file ->
@@ -368,7 +372,7 @@ private fun ReviewBody(changeCount: Int, diff: String, onUndoPatch: () -> Unit) 
                 )
             }
             if (files.isEmpty()) {
-                Text("没有可审阅的变更。", color = Tokens.TextAppTertiary, fontSize = 12.sp)
+                Text(strings.noChangesToReview2, color = Tokens.TextAppTertiary, fontSize = 12.sp)
             }
         }
     }

@@ -173,6 +173,26 @@ internal class WebuiStrings(private val english: Boolean) {
         else -> title
     }
 
+    val newTab: String get() = tr("新标签页", "New tab")
+    val review: String get() = tr("审查", "Review")
+    val sideTasksTab: String get() = tr("侧任务", "Side tasks")
+    val browserTab: String get() = tr("浏览器", "Browser")
+    val terminalTab: String get() = tr("终端", "Terminal")
+    val filesTab: String get() = tr("文件", "Files")
+    val closeSidePanel: String get() = tr("关闭侧面板", "Close side panel")
+    fun sideTaskCount(n: Int): String = tr("侧任务 ($n)", "Side tasks ($n)")
+    val noChangesToReview: String get() = tr("没有可审阅的变更", "No changes to review")
+    val noChangesDesc: String get() = tr("Codex 修改文件后，这里会列出每个文件的 diff。", "When Codex edits files, each file's diff shows here.")
+    fun fileCount(count: Int): String = tr("$count 个文件", "$count files")
+    val unified: String get() = tr("统一", "Unified")
+    val split: String get() = tr("分屏", "Split")
+    val wrapOn: String get() = tr("取消换行", "No wrap")
+    val wrapOff: String get() = tr("自动换行", "Wrap")
+    val collapseAll: String get() = tr("全部折叠", "Collapse all")
+    val expandAll: String get() = tr("全部展开", "Expand all")
+    val undo: String get() = tr("撤销", "Undo")
+    val noChangesToReview2: String get() = tr("没有可审阅的变更。", "No changes to review.")
+
     val summary: String get() = tr("摘要", "Summary")
     fun summarySection(title: String): String = when (title) {
         "环境" -> tr("环境", "Environment")
