@@ -261,7 +261,7 @@ internal fun MarkdownImage(
                                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(source)))
                                 }
                             }.padding(horizontal = 9.dp),
-                            contentAlignment = Alignment.CenterVertically,
+                            contentAlignment = Alignment.Center,
                         ) {
                             Text(strings.openOriginal, color = Color(0xB3FFFFFF), fontSize = 12.sp)
                         }
