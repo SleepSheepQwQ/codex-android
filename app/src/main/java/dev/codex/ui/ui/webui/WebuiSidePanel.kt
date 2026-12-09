@@ -343,6 +343,19 @@ private fun ReviewBody(changeCount: Int, diff: String, onUndoPatch: () -> Unit) 
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(strings.fileCount(changeCount), color = Tokens.Muted, fontSize = 11.sp, modifier = Modifier.weight(1f))
+            // .review-stats：总增删行数（+N −M）
+            val totalAdd = files.sumOf { it.lines.count { l -> l.kind == "add" } }
+            val totalDel = files.sumOf { it.lines.count { l -> l.kind == "del" } }
+            if (totalAdd > 0 || totalDel > 0) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (totalAdd > 0) {
+                        Text("+$totalAdd", color = Tokens.Success, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                    }
+                    if (totalDel > 0) {
+                        Text("-$totalDel", color = Tokens.Danger, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                    }
+                }
+            }
             ReviewToolButton(if (mode == "split") strings.unified else strings.split) {
                 mode = if (mode == "split") "unified" else "split"
                 ReviewPrefs.saveMode(context, mode)
