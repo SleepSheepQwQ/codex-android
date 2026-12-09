@@ -96,7 +96,7 @@ object Tokens {
     val ButtonH = 30.dp
     val SendButton = 32.dp
     val IconButton = 32.dp
-    val ComposerMinH = 70.dp
+    val ComposerMinH = 62.dp   // .composer textarea 手机断点最终值 62px
 
     /* ---------- --app-* 派生（color-mix 计算值） ---------- */
 

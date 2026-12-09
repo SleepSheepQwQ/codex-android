@@ -196,13 +196,13 @@ fun WebuiFolderDialog(
                             // .folder-head strong {font-size:14px}
                             Text(strings.projects, color = Tokens.Text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                             // .folder-head span {color:var(--faint); font-size:10.5px}
-                            Text("选择新任务的工作位置。", color = Tokens.Faint, fontSize = 10.5.sp)
+                            Text(strings.chooseTaskLocation, color = Tokens.Faint, fontSize = 10.5.sp)
                         }
                         DialogIconButton(Svg.x, onClick = onClose)
                     }
 
                     FolderItemRow(
-                        label = "不使用项目（Tasks）",
+                        label = strings.noProject,
                         selected = false,
                         onClick = onPickProjectless,
                     )
@@ -223,7 +223,7 @@ fun WebuiFolderDialog(
                             modifier = Modifier.weight(1f),
                         )
                         // .folder-go {height:32px; padding:0 12px; radius:7; background:#ececec; color:#171717}
-                        FlatButton("前往", primary = true, onClick = { onNavigate(pathText) })
+                        FlatButton(strings.go, primary = true, onClick = { onNavigate(pathText) })
                     }
 
                     // ---------- .folder-list {flex:1; overflow:auto; padding:7px} ----------
@@ -262,7 +262,7 @@ fun WebuiFolderDialog(
                     ) {
                         // .folder-actions>span {flex:1; color:var(--faint); font:10px var(--mono)}
                         Text(
-                            selected ?: "尚未选择文件夹",
+                            selected ?: strings.noFolderSelected,
                             color = Tokens.Faint,
                             fontSize = 10.sp,
                             fontFamily = FontFamily.Monospace,
@@ -271,10 +271,10 @@ fun WebuiFolderDialog(
                             modifier = Modifier.weight(1f),
                         )
                         // .folder-cancel {border:1px solid var(--border); color:var(--muted)}
-                        FlatButton("取消", primary = false, onClick = onClose)
+                        FlatButton(strings.cancel, primary = false, onClick = onClose)
                         // .folder-confirm:disabled {opacity:.35}
                         FlatButton(
-                            "使用此文件夹",
+                            strings.useThisFolder,
                             primary = true,
                             enabled = selected != null && error == null,
                             onClick = { selected?.let(onPick) },
