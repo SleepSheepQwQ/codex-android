@@ -60,7 +60,7 @@ fun matchAutocomplete(text: String): AutocompleteMatch? {
         val start = text.length - before.length
         return AutocompleteMatch("slash", slash.groupValues[1], start, text.length)
     }
-    val mention = Regex("(?:^|\\s)@([^\\s@]*)$").matchEntire(before)
+    val mention = Regex("(?:^|\\s)@([^\\s@]*)$").find(before)
     if (mention != null) {
         val start = text.length - before.length + before.lastIndexOf('@')
         return AutocompleteMatch("mention", mention.groupValues[1], start, text.length)
