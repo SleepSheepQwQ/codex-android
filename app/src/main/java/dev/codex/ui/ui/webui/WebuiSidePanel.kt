@@ -500,21 +500,51 @@ private fun UnifiedDiff(lines: List<DiffLine>, wrap: Boolean) {
                 line.kind == "meta" -> Tokens.Hover
                 else -> Color.Transparent
             }
-            Text(
-                line.text.ifEmpty { " " },
-                color = when (line.kind) {
-                    "add" -> Tokens.Success
-                    "del" -> Tokens.Danger
-                    "meta" -> Tokens.TextStrong
-                    else -> Tokens.Text
-                },
-                fontSize = 10.5.sp,
-                lineHeight = 17.sp,
-                fontFamily = FontFamily.Monospace,
-                maxLines = if (wrap) Int.MAX_VALUE else 1,
-                overflow = TextOverflow.Visible,
-                modifier = Modifier.fillMaxWidth().background(background).padding(horizontal = 8.dp, vertical = 1.dp),
-            )
+            // .review-line：22px sign 列（+/- 符号带色块）+ code 列
+            Row(
+                Modifier.fillMaxWidth().background(background).padding(vertical = 1.dp),
+            ) {
+                Box(
+                    Modifier
+                        .width(22.dp)
+                        .fillMaxHeight()
+                        .background(background),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        when (line.kind) {
+                            "add" -> "+"
+                            "del" -> "-"
+                            else -> " "
+                        },
+                        color = when (line.kind) {
+                            "add" -> Tokens.Success
+                            "del" -> Tokens.Danger
+                            "meta" -> Tokens.TextStrong
+                            else -> Tokens.Muted
+                        },
+                        fontSize = 10.5.sp,
+                        fontFamily = FontFamily.Monospace,
+                    )
+                }
+                Text(
+                    line.text.ifEmpty { " " },
+                    color = when (line.kind) {
+                        "add" -> Tokens.Success
+                        "del" -> Tokens.Danger
+                        "meta" -> Tokens.TextStrong
+                        else -> Tokens.Text
+                    },
+                    fontSize = 10.5.sp,
+                    lineHeight = 17.sp,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = if (wrap) Int.MAX_VALUE else 1,
+                    overflow = TextOverflow.Visible,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp),
+                )
+            }
         }
     }
 }
