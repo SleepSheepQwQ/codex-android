@@ -72,7 +72,7 @@ fun applySuggestion(text: String, match: AutocompleteMatch, replacement: String)
     if (match.start < 0 || match.end < match.start) return AppliedSuggestion(text, text.length)
     val before = text.substring(0, match.start)
     val after = text.substring(match.end)
-    val needsSpace = after.isEmpty() || !Regex("^\\s").matches(after)
+    val needsSpace = after.isEmpty() || Regex("^\\s").find(after) == null
     val inserted = replacement + if (needsSpace) " " else ""
     return AppliedSuggestion(before + inserted + after, before.length + inserted.length)
 }
