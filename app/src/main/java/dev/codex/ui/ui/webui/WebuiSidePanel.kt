@@ -58,7 +58,7 @@ import dev.codex.ui.ui.canvas.ruleBottom
  *       .side-panel-launcher-action{min-height:40px;gap:8px;padding:8px 10px;radius:6px;13px;bg fog}
  */
 @Composable
-fun WebuiSidePanel(
+internal fun WebuiSidePanel(
     visible: Boolean,
     changeCount: Int,
     reviewDiff: String? = null,

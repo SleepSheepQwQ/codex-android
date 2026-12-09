@@ -45,7 +45,7 @@ import dev.codex.ui.ui.canvas.ruleBottom
  *       .summary-empty{padding:6px 8px;12px;color:tertiary}
  */
 @Composable
-fun WebuiSummaryPanel(
+internal fun WebuiSummaryPanel(
     visible: Boolean,
     workspace: String?,
     branch: String?,
