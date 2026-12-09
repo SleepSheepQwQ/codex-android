@@ -173,6 +173,26 @@ internal class WebuiStrings(private val english: Boolean) {
         else -> title
     }
 
+    val summary: String get() = tr("摘要", "Summary")
+    fun summarySection(title: String): String = when (title) {
+        "环境" -> tr("环境", "Environment")
+        "会话" -> tr("会话", "Session")
+        "电脑操作" -> tr("电脑操作", "Computer use")
+        "来源" -> tr("来源", "Sources")
+        "侧任务" -> tr("侧任务", "Side tasks")
+        "计划任务" -> tr("计划任务", "Planned tasks")
+        else -> title
+    }
+    val noUsage: String get() = tr("暂无用量", "No usage")
+    val noComputerUse: String get() = tr("没有电脑操作活动。", "No computer-use activity.")
+    val noSources: String get() = tr("没有来源。", "No sources.")
+    val noSideTasks: String get() = tr("没有侧任务", "No side tasks")
+    val sideTaskSuffix: String get() = tr(" 个侧任务", " side tasks")
+    val noPlannedTasks: String get() = tr("当前没有计划任务。", "No planned tasks right now.")
+    fun modelRow(label: String): String = tr("模型：$label", "Model: $label")
+    fun effortRow(label: String): String = tr("思考强度：$label", "Effort: $label")
+    fun approvalRow(label: String): String = tr("审批：$label", "Approval: $label")
+
     fun languageLabel(value: String): String = when (value) {
         "zh-CN" -> simplifiedChinese
         "en" -> englishLabel

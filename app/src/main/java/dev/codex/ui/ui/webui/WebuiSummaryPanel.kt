@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import dev.codex.ui.ui.webui.LocalWebuiStrings
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,6 +55,7 @@ fun WebuiSummaryPanel(
     usageText: String?,
     sideTaskCount: Int = 0,
     onClose: () -> Unit,
+    strings: WebuiStrings = LocalWebuiStrings.current,
 ) {
     if (!visible) return
 
@@ -72,7 +74,7 @@ fun WebuiSummaryPanel(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                "摘要",
+                strings.summary,
                 color = Tokens.Text,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
@@ -100,17 +102,17 @@ fun WebuiSummaryPanel(
         ) {
             SummarySection("环境") {
                 SummaryRow(Svg.folderOpen, workspace ?: "—")
-                SummaryRow(Svg.terminal, branch ?: "本地工作区")
+                SummaryRow(Svg.terminal, branch ?: strings.localWorkspace)
             }
             SummarySection("会话") {
-                SummaryRow(Svg.info, "模型：$modelLabel")
-                SummaryRow(Svg.wrench, "思考强度：$effortLabel")
-                SummaryRow(Svg.shield, "审批：$permissionLabel")
-                SummaryRow(Svg.terminal, usageText ?: "暂无用量")
+                SummaryRow(Svg.info, strings.modelRow(modelLabel))
+                SummaryRow(Svg.wrench, strings.effortRow(effortLabel))
+                SummaryRow(Svg.shield, strings.approvalRow(permissionLabel))
+                SummaryRow(Svg.terminal, usageText ?: strings.noUsage)
             }
             SummarySection("电脑操作") {
                 Text(
-                    "没有电脑操作活动。",
+                    strings.noComputerUse,
                     color = Tokens.TextAppTertiary,
                     fontSize = 12.sp,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
@@ -118,7 +120,7 @@ fun WebuiSummaryPanel(
             }
             SummarySection("来源") {
                 Text(
-                    "没有来源。",
+                    strings.noSources,
                     color = Tokens.TextAppTertiary,
                     fontSize = 12.sp,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
@@ -126,7 +128,7 @@ fun WebuiSummaryPanel(
             }
             SummarySection("侧任务") {
                 Text(
-                    if (sideTaskCount > 0) "$sideTaskCount 个侧任务" else "没有侧任务",
+                    if (sideTaskCount > 0) "$sideTaskCount${strings.sideTaskSuffix}" else strings.noSideTasks,
                     color = Tokens.TextApp,
                     fontSize = 12.sp,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
@@ -134,7 +136,7 @@ fun WebuiSummaryPanel(
             }
             SummarySection("计划任务") {
                 Text(
-                    "当前没有计划任务。",
+                    strings.noPlannedTasks,
                     color = Tokens.TextAppTertiary,
                     fontSize = 12.sp,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
