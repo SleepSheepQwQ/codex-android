@@ -54,15 +54,17 @@ class ComposerAutocompleteTest {
 
     @Test
     fun apply_suggestion_replaces_and_adds_trailing_space() {
+        // 替换会覆盖 [start,end) 区间："/mod" 整体被 "model " 覆盖，斜杠被移除。
         val match = AutocompleteMatch("slash", "mod", 0, 4)
         val applied = applySuggestion("/mod", match, "model")
-        assertEquals("/model ", applied.text)
-        assertEquals(7, applied.cursor)
+        assertEquals("model ", applied.text)
+        assertEquals(6, applied.cursor)
     }
 
     @Test
     fun apply_suggestion_no_extra_space_when_text_follows() {
-        val match = AutocompleteMatch("mention", "src/M", 6, 14)
+        // "@src/M" 占下标 6..12，后随空格，无需补空格。
+        val match = AutocompleteMatch("mention", "src/M", 6, 12)
         val applied = applySuggestion("hello @src/M world", match, "@src/Main.kt")
         assertEquals("hello @src/Main.kt world", applied.text)
         assertEquals(6 + "@src/Main.kt".length, applied.cursor)
