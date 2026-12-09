@@ -177,7 +177,6 @@ internal class WebuiStrings(private val english: Boolean) {
     val noProject: String get() = tr("不使用项目（Tasks）", "No project (Tasks)")
     val go: String get() = tr("前往", "Go")
     val noFolderSelected: String get() = tr("尚未选择文件夹", "No folder selected")
-    val cancel: String get() = tr("取消", "Cancel")
     val useThisFolder: String get() = tr("使用此文件夹", "Use this folder")
 
     val enterUrlToBrowse: String get() = tr("输入网址开始浏览", "Enter a URL to browse")
