@@ -269,6 +269,12 @@ fun WebuiApp(
         sidePanelOpen = true
         summaryOpen = false
         sidebarOpen = false
+        bottomPanelOpen = false
+    }
+
+    fun toggleBottomPanel() {
+        bottomPanelOpen = !bottomPanelOpen
+        if (bottomPanelOpen) sidePanelOpen = false
     }
 
     BackHandler(enabled = settingsOpen || folderOpen || sidebarOpen || sidePanelOpen || summaryOpen || bottomPanelOpen) {
@@ -344,7 +350,7 @@ fun WebuiApp(
                             true
                         }
                         Key.J -> {
-                            bottomPanelOpen = !bottomPanelOpen
+                            toggleBottomPanel()
                             true
                         }
                         else -> false
@@ -408,7 +414,7 @@ fun WebuiApp(
                         svg = Svg.panelBottom,
                         desc = "Toggle terminal panel",
                         pressed = bottomPanelOpen,
-                    ) { bottomPanelOpen = !bottomPanelOpen }
+                    ) { toggleBottomPanel() }
                     TopAction(
                         svg = Svg.info,
                         desc = "Toggle summary",
