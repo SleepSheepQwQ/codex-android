@@ -92,7 +92,7 @@ private fun buildTurns(blocks: List<Block>): List<TurnGroups> {
 
     fun flush() {
         if (user == null && stream.isEmpty() && final == null) return
-        val turnKey = user?.key ?: final?.key ?: stream.firstOrNull()?.let { row ->
+        val turnKey = user?.key ?: final?.key ?: groupStream(stream).firstOrNull()?.let { row ->
             when (row) {
                 is StreamRow.One -> row.block.key
                 is StreamRow.Activity -> row.key
