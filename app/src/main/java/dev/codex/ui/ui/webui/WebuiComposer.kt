@@ -104,6 +104,7 @@ fun WebuiComposer(
     placeholder: String = "交给 Codex 处理",
     busy: Boolean,
     modelLabel: String,
+    currentModelId: String? = null,
     effortLabel: String,
     permissionLabel: String,
     models: List<ModelInfo>,
@@ -275,7 +276,9 @@ fun WebuiComposer(
         }
     }
 
-    val currentModel = models.firstOrNull { it.label == modelLabel }
+    val currentModel = models.firstOrNull {
+        it.id == currentModelId || (currentModelId == null && it.label == modelLabel)
+    }
     val effortOptions = currentModel?.efforts?.takeIf { it.isNotEmpty() }
         ?: listOf("low", "high", "max")
     val visiblePermissionModes = remember(autoReviewVisible, fullAccessVisible, strings) {
@@ -501,6 +504,7 @@ fun WebuiComposer(
                         modifier = Modifier.weight(1f, fill = false),
                         open = openMenu == ComposerMenu.Model,
                         modelLabel = if (compact) "" else modelLabel,
+                        currentModelId = currentModelId,
                         effortLabel = if (compact) "" else effortLabel,
                         models = models,
                         effort = effort,
@@ -685,6 +689,7 @@ private fun ModelPicker(
     modifier: Modifier = Modifier,
     open: Boolean,
     modelLabel: String,
+    currentModelId: String? = null,
     effortLabel: String,
     models: List<ModelInfo>,
     effort: String?,
@@ -789,7 +794,7 @@ private fun ModelPicker(
                         models.forEach { model ->
                             ModelOptionRow(
                                 title = model.label,
-                                selected = model.label == modelLabel,
+                                selected = model.id == currentModelId || (currentModelId == null && model.label == modelLabel),
                                 onClick = {
                                     onDismiss()
                                     onPickModel(model)

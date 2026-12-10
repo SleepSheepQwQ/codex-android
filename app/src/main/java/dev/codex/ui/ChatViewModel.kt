@@ -1274,8 +1274,6 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun send(text: String) {
-        android.util.Log.d("CodexDBG", "send model=${_state.value.model} threadId=${_state.value.threadId}")
-        runCatching { java.io.File("/storage/emulated/0/Android/data/dev.codex.ui/files/dbg.txt").writeText("send model=${_state.value.model} threadId=${_state.value.threadId}\n") }
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return
         // 防双击：上一次提交还在飞行中就丢弃这一次，否则会同时 thread/start + turn/start 两条。
@@ -1367,8 +1365,6 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     private suspend fun startThread(generation: Int): String {
         val mode = permissionMode()
-        android.util.Log.d("CodexDBG", "startThread model=${_state.value.model} provider=${_state.value.model?.let { inferProvider(it) }}")
-        runCatching { java.io.File("/storage/emulated/0/Android/data/dev.codex.ui/files/dbg.txt").writeText("startThread model=${_state.value.model} provider=${_state.value.model?.let { inferProvider(it) }}\n") }
         val result = client.call(
             "thread/start",
             buildJsonObject {
@@ -1657,8 +1653,6 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         // provider 在 thread 创建时锁定，换模型必须开新 thread，
         // 否则旧 thread 仍走旧 provider（turn/start 改不了）。
         val modelChanged = _state.value.model != model.id && _state.value.threadId != null
-        android.util.Log.d("CodexDBG", "chooseModel to=${model.id} was=${_state.value.model} threadId=${_state.value.threadId} changed=$modelChanged")
-        runCatching { java.io.File("/storage/emulated/0/Android/data/dev.codex.ui/files/dbg.txt").writeText("chooseModel to=${model.id} was=${_state.value.model} threadId=${_state.value.threadId} changed=$modelChanged\n") }
         update {
             it.copy(
                 model = model.id,

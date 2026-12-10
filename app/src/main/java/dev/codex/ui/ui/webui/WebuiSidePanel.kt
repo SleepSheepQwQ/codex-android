@@ -73,7 +73,7 @@ internal fun WebuiSidePanel(
     val strings = LocalWebuiStrings.current
     if (!visible) return
 
-    var tab by remember { mutableStateOf(initialTab) }
+    var tab by remember(initialTab) { mutableStateOf(initialTab) }
 
     Column(
         Modifier
