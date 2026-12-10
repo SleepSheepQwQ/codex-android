@@ -21,6 +21,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: User-visible bug pattern checks (pure Python)
+        run: python3 tools/user_bug_checks.py
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
