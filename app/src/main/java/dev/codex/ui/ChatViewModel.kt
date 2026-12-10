@@ -1650,6 +1650,9 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             .putString("model_id", model.id)
             .putString("effort", effort)
             .apply()
+        // provider 在 thread 创建时锁定，换模型必须开新 thread，
+        // 否则旧 thread 仍走旧 provider（turn/start 改不了）。
+        val modelChanged = _state.value.model != model.id && _state.value.threadId != null
         update {
             it.copy(
                 model = model.id,
@@ -1657,6 +1660,11 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 efforts = model.efforts,
                 effort = effort,
                 effortLabel = effortLabelFor(effort),
+                threadId = if (modelChanged) null else it.threadId,
+                blocks = if (modelChanged) emptyList() else it.blocks,
+                turnId = if (modelChanged) null else it.turnId,
+                usage = if (modelChanged) null else it.usage,
+                sideTasks = if (modelChanged) emptyList() else it.sideTasks,
             )
         }
     }
