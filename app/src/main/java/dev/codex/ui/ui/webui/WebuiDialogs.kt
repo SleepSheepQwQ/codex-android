@@ -870,9 +870,9 @@ private fun SettingsContent(
                     )
                 }
                 "agent" -> {
+                    // 权限管理统一在 Composer 下拉（盾牌入口），设置页不再重复。
                     SettingsValueRow(strings.model, modelLabel)
                     SettingsValueRow(strings.reasoning, effortLabel)
-                    SettingsValueRow(strings.permissions, permissionLabel)
                     SettingsValueRow(strings.webSearch, strings.automatic)
                 }
                 "appearance" -> {
