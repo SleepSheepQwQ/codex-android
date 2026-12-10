@@ -1327,6 +1327,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                         put("threadId", threadId)
                         put("input", inputArray(trimmed))
                         _state.value.model?.let { put("model", it) }
+                        _state.value.model?.let { put("modelProvider", inferProvider(it)) }
                         _state.value.effort?.let { put("effort", it) }
                         // 与 webui 一致：turn 级策略随每条消息下发
                         val mode = permissionMode()
