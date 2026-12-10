@@ -503,7 +503,7 @@ fun WebuiComposer(
                     ModelPicker(
                         modifier = Modifier.weight(1f, fill = false),
                         open = openMenu == ComposerMenu.Model,
-                        modelLabel = if (compact) "" else modelLabel,
+                        modelLabel = modelLabel,
                         currentModelId = currentModelId,
                         effortLabel = if (compact) "" else effortLabel,
                         models = models,
