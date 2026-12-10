@@ -70,6 +70,10 @@ import dev.codex.ui.ModelInfo
 import dev.codex.ui.Block
 import dev.codex.ui.WebuiNotifications
 import dev.codex.ui.codex.RequestId
+import dev.codex.ui.codex.obj
+import dev.codex.ui.codex.str
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import dev.codex.ui.ui.Tokens
 import dev.codex.ui.ui.canvas.ruleBottom
 import dev.codex.ui.ui.webui.FileSearchItem
@@ -169,14 +173,20 @@ fun WebuiApp(
     var wasBusy by remember { mutableStateOf(false) }
     var appVisible by remember { mutableStateOf(true) }
     val reviewDiff = remember(blocks) {
-        blocks.asReversed()
-            .firstOrNull {
-                it is Block.Tool &&
-                    it.output.orEmpty().let { output ->
-                        output.contains("diff --git ") || output.contains("\n@@")
-                    }
+        blocks.asReversed().firstOrNull { block ->
+            when (block) {
+                is Block.Tool -> block.output.orEmpty().let {
+                    it.contains("diff --git ") || it.contains("\n@@")
+                }
+                is Block.Ask -> block.method.endsWith("fileChange/requestApproval") ||
+                    block.params.obj("changes") != null
             }
-            ?.let { (it as Block.Tool).output }
+        }?.let { block ->
+            when (block) {
+                is Block.Tool -> block.output
+                is Block.Ask -> approvalChangesDiff(block.params)
+            }
+        }
     }
     val reviewFileCount = remember(reviewDiff) {
         reviewDiff?.lineSequence()
@@ -762,4 +772,22 @@ internal fun Modifier.roundFrame(color: Color, radius: Dp): Modifier = drawBehin
         cornerRadius = CornerRadius(radius.toPx()),
         style = Stroke(w),
     )
+}
+
+
+/** 从 fileChange 审批的 params.changes 拼出统一 diff（供审阅面板）。 */
+private fun approvalChangesDiff(params: JsonObject): String {
+    val changes = params["changes"] as? JsonArray ?: return ""
+    return changes.mapNotNull { element ->
+        val change = element as? JsonObject ?: return@mapNotNull null
+        val path = change.str("path") ?: return@mapNotNull null
+        val diff = change.str("diff").orEmpty()
+        when {
+            diff.startsWith("diff --git ") -> diff
+            diff.startsWith("@@") ->
+                "diff --git a/$path b/$path\n--- a/$path\n+++ b/$path\n$diff"
+            diff.isBlank() -> ""
+            else -> diff
+        }
+    }.filter { it.isNotBlank() }.joinToString("\n")
 }
