@@ -488,7 +488,12 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                             turnId = null,
                             status = "空闲",
                             blocks = state.blocks.map { block ->
-                                if (block is Block.Think) block.copy(streaming = false) else block
+                                when (block) {
+                                    // turn 结束即所有工具结束：服务端未显式发完成事件时收尾，避免永久转圈
+                                    is Block.Tool -> if (block.status == "running") block.copy(status = "completed") else block
+                                    is Block.Think -> block.copy(streaming = false)
+                                    else -> block
+                                }
                             },
                         )
                     }
