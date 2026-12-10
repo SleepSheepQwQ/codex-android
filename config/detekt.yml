@@ -37,3 +37,12 @@ naming:
 potential-bugs:
   EqualsWithHashCodeExist:
     active: true
+  # 成熟 Detekt bug 规则：抓 !! / 不安全强转 / lateinit 风险
+  UnsafeCallOnNullableType:
+    active: true
+  UnsafeCast:
+    active: true
+  LateinitUsage:
+    active: true
+coroutines:
+  active: true

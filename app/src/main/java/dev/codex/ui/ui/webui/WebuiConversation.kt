@@ -634,23 +634,25 @@ private fun parseUnifiedDiff(raw: String): ReviewDiff {
         val git = gitHeader.matchEntire(line)
         if (git != null) {
             flushFile()
-            currentFile = ReviewFile(
+            val file = ReviewFile(
                 path = git.groupValues[2],
                 linesAdded = 0,
                 linesDeleted = 0,
                 hunks = emptyList(),
             )
-            files += currentFile!!
+            currentFile = file
+            files += file
             return@forEach
         }
         if (currentFile == null && line.startsWith("+++ ")) {
-            currentFile = ReviewFile(
+            val file = ReviewFile(
                 path = cleanDiffPath(line.removePrefix("+++ ")),
                 linesAdded = 0,
                 linesDeleted = 0,
                 hunks = emptyList(),
             )
-            files += currentFile!!
+            currentFile = file
+            files += file
         }
         val file = currentFile ?: return@forEach
         when {
@@ -680,18 +682,18 @@ private fun parseUnifiedDiff(raw: String): ReviewDiff {
                 } else {
                     line
                 }
-                currentHunk = currentHunk!!.copy(
-                    lines = currentHunk!!.lines + ReviewLine(type, text),
-                )
+                currentHunk?.let { hunk ->
+                    currentHunk = hunk.copy(lines = hunk.lines + ReviewLine(type, text))
+                }
                 when (type) {
-                    "add" -> {
-                        val index = files.indexOf(currentFile!!)
-                        files[index] = currentFile!!.copy(linesAdded = currentFile!!.linesAdded + 1)
+                    "add" -> currentFile?.let { file ->
+                        val index = files.indexOf(file)
+                        files[index] = file.copy(linesAdded = file.linesAdded + 1)
                         currentFile = files[index]
                     }
-                    "delete" -> {
-                        val index = files.indexOf(currentFile!!)
-                        files[index] = currentFile!!.copy(linesDeleted = currentFile!!.linesDeleted + 1)
+                    "delete" -> currentFile?.let { file ->
+                        val index = files.indexOf(file)
+                        files[index] = file.copy(linesDeleted = file.linesDeleted + 1)
                         currentFile = files[index]
                     }
                 }
