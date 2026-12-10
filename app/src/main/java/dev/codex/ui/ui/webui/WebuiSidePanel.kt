@@ -327,7 +327,7 @@ private fun ReviewBody(changeCount: Int, diff: String, onUndoPatch: () -> Unit) 
     var expandedAll by remember {
         mutableStateOf(ReviewPrefs.loadExpanded(context))
     }
-    var expanded by remember {
+    var expanded by remember(files) {
         mutableStateOf(files.map { ReviewPrefs.loadExpanded(context) })
     }
 

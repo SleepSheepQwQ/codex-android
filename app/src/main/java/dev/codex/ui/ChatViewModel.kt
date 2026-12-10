@@ -881,7 +881,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 val text = contentText(item)
                 // 服务端回显的 userMessage 与本地乐观气泡是同一条：复用本地块，换成服务端 id。
                 val localIndex = _state.value.blocks.indexOfFirst {
-                    it is Block.User && it.key.startsWith("local-") && it.text == text
+                    it is Block.User && it.key.startsWith("local-") && it.text.trim() == text.trim()
                 }
                 if (localIndex >= 0) {
                     val next = _state.value.blocks.toMutableList()

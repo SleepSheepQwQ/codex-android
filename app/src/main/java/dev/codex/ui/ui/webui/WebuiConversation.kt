@@ -80,6 +80,8 @@ private data class TurnGroups(
     val user: Block.User?,
     val stream: List<StreamRow>,
     val final: Block.Agent?,
+    /** 稳定的业务 key：flush() 只保留非空轮，取首轮 block 的 key（block key 全流唯一）。 */
+    val key: String,
 )
 
 private fun buildTurns(blocks: List<Block>): List<TurnGroups> {
@@ -90,7 +92,13 @@ private fun buildTurns(blocks: List<Block>): List<TurnGroups> {
 
     fun flush() {
         if (user == null && stream.isEmpty() && final == null) return
-        out += TurnGroups(user, groupStream(stream), final)
+        val turnKey = user?.key ?: final?.key ?: stream.firstOrNull()?.let { row ->
+            when (row) {
+                is StreamRow.One -> row.block.key
+                is StreamRow.Activity -> row.key
+            }
+        } ?: "turn-${out.size}"
+        out += TurnGroups(user, groupStream(stream), final, turnKey)
         user = null
         stream = mutableListOf()
         final = null
@@ -176,7 +184,7 @@ fun WebuiConversation(
         contentPadding = PaddingValues(start = 13.dp, end = 13.dp, top = 22.dp, bottom = 18.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp), // .turn margin-bottom 16
     ) {
-        items(turns, key = { it.user?.key ?: it.final?.key ?: it.hashCode().toString() }) { turn ->
+        items(turns, key = { it.key }) { turn ->
             TurnView(turn, cwd, onDecision, onOpenReview)
         }
     }
