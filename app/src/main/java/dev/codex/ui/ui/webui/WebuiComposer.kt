@@ -133,8 +133,6 @@ fun WebuiComposer(
     onCompact: () -> Unit = {},
     onStatus: () -> Unit = {},
     onMcpStatus: () -> Unit = {},
-    modelMenuTrigger: Int = 0,
-    onModelMenuConsumed: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val strings = LocalWebuiStrings.current
@@ -164,13 +162,6 @@ fun WebuiComposer(
     var mentions by remember { mutableStateOf<List<AutocompleteItem>>(emptyList()) }
     var searchRequest by remember { mutableStateOf(0) }
     var formTopLeft by remember { mutableStateOf<IntOffset?>(null) }
-    var modelMenuTrigger by remember { mutableStateOf(0) }
-    LaunchedEffect(modelMenuTrigger) {
-        if (modelMenuTrigger > 0) {
-            modelMenuTrigger = 0
-            openMenu = ComposerMenu.Model
-        }
-    }
     LaunchedEffect(input, cwd, currentThreadId) {
         val match = matchAutocomplete(input)
         autocompleteMatch = match
@@ -253,7 +244,7 @@ fun WebuiComposer(
                         onInput("")
                         autocompleteMatch = null
                         autocompleteItems = emptyList()
-                        modelMenuTrigger++
+                        openMenu = ComposerMenu.Model
                     }
                     "project" -> {
                         onInput("")

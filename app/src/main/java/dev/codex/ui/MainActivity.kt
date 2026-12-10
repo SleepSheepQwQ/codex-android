@@ -46,7 +46,7 @@ class MainActivity : ComponentActivity() {
                             ?: "新任务",
                         threadPath = state.cwd ?: "",
                         modelLabel = state.modelLabel,
-                        effortLabel = state.effort ?: "",
+                        effortLabel = state.effortLabel,
                         permissionLabel = PermissionModes
                             .firstOrNull { it.id == state.permission }
                             ?.label

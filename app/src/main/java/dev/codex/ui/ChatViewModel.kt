@@ -9,6 +9,7 @@ import dev.codex.ui.codex.CodexClient
 import dev.codex.ui.codex.CodexEvent
 import dev.codex.ui.codex.RequestId
 import dev.codex.ui.ui.webui.FileSearchItem
+import dev.codex.ui.ui.webui.webuiStrings
 import dev.codex.ui.codex.int
 import dev.codex.ui.codex.obj
 import dev.codex.ui.codex.str
@@ -155,6 +156,7 @@ data class UiState(
     val modelLabel: String = "model",
     val efforts: List<String> = emptyList(),
     val effort: String? = null,
+    val effortLabel: String = "",
     val input: String = "",
     val threadId: String? = null,
     val turnId: String? = null,
@@ -261,6 +263,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     modelLabel = chosen?.label ?: "model",
                     efforts = chosenEfforts,
                     effort = chosenEffort,
+                    effortLabel = effortLabelFor(chosenEffort),
                     status = "空闲",
                 )
             }
@@ -1377,6 +1380,12 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private fun permissionMode(): PermissionMode =
         PermissionModes.firstOrNull { it.id == _state.value.permission } ?: PermissionModes.first()
 
+    private fun effortLabelFor(effort: String?): String {
+        if (effort.isNullOrBlank()) return ""
+        val language = preferences.getString("language", "system") ?: "system"
+        return webuiStrings(language).reasoningLabel(effort)
+    }
+
     private companion object {
         val SupportedApprovalMethods = setOf(
             "item/commandExecution/requestApproval",
@@ -1632,13 +1641,14 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 modelLabel = model.label,
                 efforts = model.efforts,
                 effort = effort,
+                effortLabel = effortLabelFor(effort),
             )
         }
     }
 
     fun chooseEffort(effort: String) {
         preferences.edit().putString("effort", effort).apply()
-        update { it.copy(effort = effort) }
+        update { it.copy(effort = effort, effortLabel = effortLabelFor(effort)) }
     }
 
     fun choosePermission(id: String) {

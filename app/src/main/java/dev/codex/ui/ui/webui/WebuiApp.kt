@@ -151,7 +151,6 @@ fun WebuiApp(
     var folderOpen by remember { mutableStateOf(false) }
     var fullAccessConfirm by remember { mutableStateOf(false) }
     var reviewInitialTab by remember { mutableStateOf<String?>(null) }
-    var modelMenuTrigger by remember { mutableStateOf(0) }
     var planMode by remember { mutableStateOf(false) }
     var toastText by remember { mutableStateOf<String?>(null) }
     var autoReviewEnabled by remember {
@@ -497,8 +496,6 @@ fun WebuiApp(
                     currentThreadId = currentThreadId,
                     cwd = threadPath,
                     searchFiles = searchFiles,
-                    modelMenuTrigger = modelMenuTrigger,
-                    onModelMenuConsumed = { modelMenuTrigger = 0 },
                     onOpenThread = { id -> onSelectThread(id) },
                     onOpenFolder = { folderOpen = true },
                     onOpenProjectless = onProjectlessPicked,
