@@ -173,20 +173,7 @@ fun WebuiApp(
     var wasBusy by remember { mutableStateOf(false) }
     var appVisible by remember { mutableStateOf(true) }
     val reviewDiff = remember(blocks) {
-        blocks.asReversed().firstOrNull { block ->
-            when (block) {
-                is Block.Tool -> block.output.orEmpty().let {
-                    it.contains("diff --git ") || it.contains("\n@@")
-                }
-                is Block.Ask -> block.method.endsWith("fileChange/requestApproval") ||
-                    block.params.obj("changes") != null
-            }
-        }?.let { block ->
-            when (block) {
-                is Block.Tool -> block.output
-                is Block.Ask -> approvalChangesDiff(block.params)
-            }
-        }
+        blocks.asReversed().firstOrNull { block -> reviewDiffFor(block) != null }?.let { reviewDiffFor(it) }
     }
     val reviewFileCount = remember(reviewDiff) {
         reviewDiff?.lineSequence()
@@ -774,6 +761,20 @@ internal fun Modifier.roundFrame(color: Color, radius: Dp): Modifier = drawBehin
     )
 }
 
+
+/** 取一个 block 里可审阅的 diff：Tool 的 turn-diff 输出，或 fileChange 审批的 changes。 */
+private fun reviewDiffFor(block: Block): String? = when (block) {
+    is Block.Tool -> {
+        val output = block.output.orEmpty()
+        if (output.contains("diff --git ") || output.contains("\n@@")) output else null
+    }
+    is Block.Ask -> if (block.method.endsWith("fileChange/requestApproval") ||
+        block.params.obj("changes") != null
+    ) {
+        approvalChangesDiff(block.params)
+    } else null
+    else -> null
+}
 
 /** 从 fileChange 审批的 params.changes 拼出统一 diff（供审阅面板）。 */
 private fun approvalChangesDiff(params: JsonObject): String {
