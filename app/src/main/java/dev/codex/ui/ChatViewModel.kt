@@ -37,7 +37,15 @@ data class ModelInfo(
     val label: String,
     val efforts: List<String>,
     val defaultEffort: String?,
+    /** 按模型 id 前缀推断 provider（model/list 不返回 provider）。 */
+    val provider: String = inferProvider(id),
 )
+
+private fun inferProvider(modelId: String): String = when {
+    modelId.startsWith("kimi") -> "kimi"
+    modelId.startsWith("deepseek") -> "deepseek"
+    else -> "tianyi"
+}
 
 /** 一条历史会话（来自 thread/list）。 */
 data class ThreadInfo(
@@ -1360,6 +1368,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             "thread/start",
             buildJsonObject {
                 _state.value.model?.let { put("model", it) }
+                _state.value.model?.let { put("modelProvider", inferProvider(it)) }
                 // 与 webui 的 permissionThreadPolicy 一致：thread/start 用字符串 sandbox
                 put("approvalPolicy", mode.approvalPolicy)
                 put("approvalsReviewer", mode.approvalsReviewer)
